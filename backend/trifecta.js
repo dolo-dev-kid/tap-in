@@ -6,24 +6,13 @@
 //   GET  /api/auth/me          Bearer JWT -> 200 {"username": ...} or 401
 //   POST /api/daw/projects     Bearer JWT, {name, data, updatedAt} -> 200 {"ok": true, ...}
 //   GET  /api/daw/projects     Bearer JWT -> 200 {"projects": [{name, data, updatedAt}, ...]}
+//   DELETE /api/daw/projects/:name  Bearer JWT -> 200 {"ok": true, "name": ...} or 404
 //
-// MOUNTING — this module is NOT wired in yet. server.js is the only
-// backend entry point and it is currently dirty with unrelated work,
-// so this file is staged here and needs TWO small edits in
-// backend/server.js (from whoever pushes server.js next):
-//
-//   1. CORS — add the two trifecta origins to the ALLOWED_ORIGINS
-//      list near the top of server.js:
-//        "https://bangas-only.onrender.com",
-//        "https://dolo45-merch.onrender.com",
-//      (Required: the global cors middleware answers OPTIONS
-//      preflights itself and ends the response, so a route-scoped
-//      cors added later can never add the headers to a preflight.
-//      The scoped cors installed by registerTrifecta below is
-//      belt-and-braces for the actual GET/POST only.)
-//   2. Routes — after requireAuth / requireDb are defined, add:
-//        const { registerTrifecta } = require("./trifecta");
-//        registerTrifecta(app, { requireAuth, requireDb });
+// MOUNTING — this module IS wired in: backend/server.js requires it
+// (registerTrifecta(app, { requireAuth, requireDb })) and lists the two
+// trifecta origins in its global ALLOWED_ORIGINS, which is what answers
+// OPTIONS preflights. The route-scoped cors below is belt-and-braces
+// for the actual GET/POST/DELETE calls.
 //
 // No token or secret is ever logged, printed or stored here. Auth
 // behaviour is untouched: the endpoints reuse server.js's own
@@ -49,11 +38,12 @@ function registerTrifecta(app, { requireAuth, requireDb }) {
   }
 
   // CORS on the trifecta routes for the two app origins only: GET +
-  // POST, Authorization header allowed. (See the header comment: the
-  // global ALLOWED_ORIGINS edit is still required for preflights.)
+  // POST + DELETE, Authorization header allowed. (See the header
+  // comment: the global ALLOWED_ORIGINS edit is still required for
+  // preflights.)
   const trifectaCors = cors({
     origin: TRIFECTA_ORIGINS,
-    methods: ["GET", "POST"],
+    methods: ["GET", "POST", "DELETE"],
     allowedHeaders: ["Content-Type", "Authorization"]
   });
   app.use("/api/auth/me", trifectaCors);
@@ -98,6 +88,25 @@ function registerTrifecta(app, { requireAuth, requireDb }) {
       res.json({
         projects: docs.map((d) => ({ name: d.name, data: d.data, updatedAt: d.updatedAt }))
       });
+    } catch (err) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  // DELETE /api/daw/projects/:name — delete one of my projects by name.
+  // Only ever deletes a doc owned by the caller (userId + name match);
+  // 404 when the cloud has no copy — the local delete stands either way.
+  app.delete("/api/daw/projects/:name", requireDb, requireAuth, async (req, res) => {
+    try {
+      const name = typeof req.params.name === "string" ? req.params.name.trim() : "";
+      if (!name || name.length > 200) {
+        return res.status(400).json({ error: "Project name required" });
+      }
+      const doc = await DawProject.findOneAndDelete({ userId: req.user._id, name });
+      if (!doc) {
+        return res.status(404).json({ error: "Project not found" });
+      }
+      res.json({ ok: true, name: doc.name });
     } catch (err) {
       res.status(500).json({ error: err.message });
     }
