@@ -1,18 +1,17 @@
 import { useEffect, useState } from "react";
 
-// Trifecta authorize page (Wesley, 25 Nov 2026) — Tap In is the
-// identity provider, so one Tap In login works on Bangas-Only and
-// Dolo45 Merch.
+// Trifecta authorize page (Wesley, 25 Nov 2026; whitelist expanded 9 Dec 2026) —
+// Tap In is the identity provider, so one Tap In login works on Bangas-Only,
+// Dolo45 Merch, and the other Dolo45 apps whitelisted in TRIFECTA_APPS below.
 //
-// URL: https://tap-in-cakt.onrender.com/connect?app=<bangas-only|merch>&redirect_uri=<exact app URL>
+// URL: https://tap-in-cakt.onrender.com/connect?app=<app key>&redirect_uri=<exact app URL>
 // (also works as #/connect?app=...&redirect_uri=... inside the app.)
 //
 // Rules (shared contract — do NOT rename or reshape):
-// - redirect_uri whitelist: ONLY exactly
-//   "https://bangas-only.onrender.com" and
-//   "https://dolo45-merch.onrender.com". Anything else shows an error
+// - redirect_uri whitelist: ONLY exactly the redirectUri values in
+//   TRIFECTA_APPS below. Anything else shows an error
 //   and does NOT redirect anywhere.
-// - Display names: bangas-only -> "Bangas-Only", merch -> "Dolo45 Merch".
+// - Display names: see the displayName for each app key in TRIFECTA_APPS.
 // - Not signed in: send them to Tap In sign-in first, then back here
 //   with the same params (the return URL is kept in sessionStorage
 //   and honoured by Login.jsx — only a /connect URL is ever honoured).
@@ -27,7 +26,21 @@ export const CONNECT_MARKER = "tap-in-connect-authorize";
 
 export const TRIFECTA_APPS = {
   "bangas-only": { displayName: "Bangas-Only", redirectUri: "https://bangas-only.onrender.com" },
-  merch: { displayName: "Dolo45 Merch", redirectUri: "https://dolo45-merch.onrender.com" }
+  merch: { displayName: "Dolo45 Merch", redirectUri: "https://dolo45-merch.onrender.com" },
+  "book-dolo45": { displayName: "Book Dolo45", redirectUri: "https://book-dolo45.onrender.com" },
+  "dolo-hero": { displayName: "Dolo45 Hero", redirectUri: "https://dolo-hero.onrender.com" },
+  "dolo-bio": { displayName: "Dolo Bio", redirectUri: "https://dolo-bio.onrender.com" },
+  "dolo-search": { displayName: "Dolo Search", redirectUri: "https://dolo-search.onrender.com" },
+  "dolo-weather": { displayName: "Dolo Weather", redirectUri: "https://dolo-weather.onrender.com" },
+  "dolo-news": { displayName: "Dolo News", redirectUri: "https://dolo-news.onrender.com" },
+  "dolo-radio": { displayName: "Dolo Radio", redirectUri: "https://dolo-radio.onrender.com" },
+  "dolo-chat": { displayName: "Dolo Chat", redirectUri: "https://dolo-chat.onrender.com" },
+  "dolo-maps": { displayName: "Dolo Maps", redirectUri: "https://dolo-maps.onrender.com" },
+  "dolo-notes": { displayName: "Dolo Notes", redirectUri: "https://dolo-notes.onrender.com" },
+  "dolo-calendar": { displayName: "Dolo Calendar", redirectUri: "https://dolo-calendar.onrender.com" },
+  "dolo-money": { displayName: "Dolo Money", redirectUri: "https://dolo-money.onrender.com" },
+  "dolo-fitness": { displayName: "Dolo Fitness", redirectUri: "https://dolo-fitness.onrender.com" },
+  "dolo-files": { displayName: "Dolo Files", redirectUri: "https://dolo-files.onrender.com" }
 };
 
 // Only a /connect URL for a whitelisted app is ever honoured as a
@@ -133,7 +146,7 @@ export default function Connect() {
               That connection request isn&apos;t valid — the app or return address doesn&apos;t match. Nothing was connected.
             </p>
             <p style={{ color: "#aaa", fontSize: 14 }}>
-              Only Bangas-Only and Dolo45 Merch can connect through Tap In. Go back to the app and try again.
+              That app can't connect through Tap In. Go back to the app and try again.
             </p>
             <p style={{ marginTop: 20, textAlign: "center" }}>
               <a href="#/" style={{ color: "#00eaff" }}>Back to Tap In</a>
