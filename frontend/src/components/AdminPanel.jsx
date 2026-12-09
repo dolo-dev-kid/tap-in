@@ -3,14 +3,14 @@ import axiosInstance from "../api/axios";
 import VerifiedBadge from "./VerifiedBadge";
 import AdminProfileView from "./AdminProfileView";
 
-// Admin panel — visible ONLY to accounts with role "admin" (the owner).
-// Lists every Tap In account so the owner can moderate his own app:
+// Admin panel — visible ONLY to accounts with role "admin" (the owners).
+// Lists every Tap In account so the owners can moderate their own app:
 // promote/demote other users, and ban/unban accounts that break the
 // rules (e.g. creeps targeting kids). No passwords are ever shown here —
 // the backend never sends them. The one exception is a password-reset
-// code, and only when email is not set up: then the owner (exact
-// "Dolo45") sees the code in this panel so he can share it with the
-// member himself. The backend never returns a code to any other admin.
+// code, and only when email is not set up: then Dolo45 or Carmela
+// sees the code in this panel so they can share it with the member
+// themselves. The backend never returns a code to any other admin.
 // The admin cannot change their own role or ban themselves.
 export default function AdminPanel() {
   const [users, setUsers] = useState([]);
@@ -19,8 +19,8 @@ export default function AdminPanel() {
   const [resetNote, setResetNote] = useState("");
   // Owner-only relay code: when email is not set up, approving a
   // reset returns the 6-digit code in the response, and it is shown
-  // here ONLY to the owner (exact "Dolo45") so he can share it with
-  // the member himself. The backend never sends a code to any other
+  // here ONLY to Dolo45 or Carmela so they can share it with the
+  // member themselves. The backend never sends a code to any other
   // admin, and this box is never rendered for them.
   const [approvedCode, setApprovedCode] = useState(null);
   const [uploads, setUploads] = useState([]);
@@ -36,12 +36,14 @@ export default function AdminPanel() {
     typeof localStorage !== "undefined"
       ? localStorage.getItem("tapin_user_id")
       : null;
-  // Private-chat review is OWNER ONLY (exact "Dolo45") — Wesley
-  // screens private chats himself. Other admins never see these
+  // Private-chat review is OWNER ONLY (Dolo45 and Carmela) — Wesley
+  // and Carmela screen private chats. Other admins never see these
   // sections, and the backend (requireOwner) refuses them too.
+  // Exact usernames, case-sensitive — never the banned lowercase
+  // "dolo45".
   const isOwner =
     typeof localStorage !== "undefined" &&
-    localStorage.getItem("tapin_username") === "Dolo45";
+    ["Dolo45", "Carmela"].includes(localStorage.getItem("tapin_username"));
 
   const authHeaders = () => ({
     Authorization: `Bearer ${localStorage.getItem("token") || ""}`
@@ -80,9 +82,9 @@ export default function AdminPanel() {
       const res = await axiosInstance.post(`/admin/password-resets/${id}/${action}`, {}, { headers: authHeaders() });
       setResetNote(res.data?.message || `${action} done.`);
       // No-email fallback: the code comes back in the approve
-      // response. Show it only to the owner — the backend only ever
-      // returns it to Dolo45, and this state is never rendered for
-      // other admins.
+      // response. Show it only to an owner — the backend only ever
+      // returns it to Dolo45 or Carmela, and this state is never
+      // rendered for other admins.
       if (action === "approve" && res.data?.code && isOwner) {
         setApprovedCode({ username: res.data.username || "", code: res.data.code });
       }
@@ -502,9 +504,9 @@ export default function AdminPanel() {
         <div style={{ marginTop: 40, background: "#1e1f22", padding: 16, borderRadius: 12 }}>
           <h2>🚨 Safety — private chats</h2>
           <p style={{ marginTop: 10, color: "#aaa", fontSize: 14 }}>
-            Private chat is private — only the people in that chat can see it. Wesley (Dolo45) screens
-            private chats himself. Other admins cannot read someone else's private chats or safety flags.
-            The safety monitor only alerts Dolo45, for his review only — it never blocks, filters, or
+            Private chat is private — only the people in that chat can see it. Wesley (Dolo45) and Carmela
+            screen private chats. Other admins cannot read someone else's private chats or safety flags.
+            The safety monitor only alerts Dolo45 and Carmela, for their review only — it never blocks, filters, or
             auto-bans a message.
           </p>
         </div>

@@ -29,7 +29,7 @@ const FRONTEND_URL = process.env.FRONTEND_URL || "http://localhost:5173";
 // CORS: only Tap In's own origins, never a wildcard. The live frontend
 // is https://tap-in-cakt.onrender.com; local dev is :5173; the Play
 // app talks over capacitor://localhost.
-const ALLOWED_ORIGINS = [FRONTEND_URL, "http://localhost:5173", "capacitor://localhost", "https://tap-in-cakt.onrender.com", "https://bangas-only.onrender.com", "https://dolo45-merch.onrender.com"];
+const ALLOWED_ORIGINS = [FRONTEND_URL, "http://localhost:5173", "capacitor://localhost", "https://tap-in-cakt.onrender.com", "https://bangas-only.onrender.com", "https://dolo45-merch.onrender.com", "https://book-dolo45.onrender.com", "https://dolo-hero.onrender.com", "https://dolo-bio.onrender.com", "https://dolo-search.onrender.com", "https://dolo-weather.onrender.com", "https://dolo-news.onrender.com", "https://dolo-radio.onrender.com", "https://dolo-chat.onrender.com", "https://dolo-maps.onrender.com", "https://dolo-notes.onrender.com", "https://dolo-calendar.onrender.com", "https://dolo-money.onrender.com", "https://dolo-fitness.onrender.com", "https://dolo-files.onrender.com"];
 app.use(cors({ origin: ALLOWED_ORIGINS, credentials: true }));
 app.use(express.json());
 
@@ -104,6 +104,30 @@ function isOwnerUsername(username) {
   // this case-insensitive. The env var is the only source of the
   // owner username; nothing is hardcoded here.
   return Boolean(ADMIN_USERNAME) && username === ADMIN_USERNAME;
+}
+
+// Owner POWERS shared with Carmela (Wesley, 8 Dec 2026): Carmela is
+// Wesley's co-admin with the same exclusivity he has in the app —
+// she can review private chats and safety flags, get the safety
+// alerts, approve password resets while email is off, and get the
+// go-live blast. This is POWERS only, not identity: isOwnerUsername
+// (exact Dolo45, ADMIN_USERNAME) stays the only source for the
+// owner's identity — seeded avatar, socials, booking link,
+// auto-friending new members, username reservation, and the
+// self-healing admin at login. Carmela does NOT get self-heal, so
+// Wesley can still demote her if the partnership ever ends.
+// Exact, case-sensitive names only — never loosened, never the
+// banned lowercase "dolo45".
+const CO_OWNER_USERNAMES = ["Carmela"];
+function hasOwnerPower(username) {
+  if (isOwnerUsername(username)) return true;
+  return Boolean(username) && CO_OWNER_USERNAMES.includes(username);
+}
+// Every account holding owner powers (Dolo45 + Carmela), for alerts
+// that go to all of them. Banned accounts never get alerts.
+async function ownerPowerUsers() {
+  const names = [ADMIN_USERNAME, ...CO_OWNER_USERNAMES].filter(Boolean);
+  return User.find({ username: { $in: names }, banned: { $ne: true } }).select("_id username");
 }
 
 // --- Google sign-in (Wesley, 20 Nov 2026) ----------------------------
@@ -199,14 +223,14 @@ async function authAny(req, res, next) {
   }
 }
 
-// requireOwner: ONLY the owner (exact username Dolo45, ADMIN_USERNAME)
-// — not other admins. Private-chat review is owner-only: Wesley
-// screens private chats himself. Other admins (AnneStar83,
-// Alantanto, etc.) can moderate users/uploads, but they can NEVER
-// read someone else's private chats or safety flags.
+// requireOwner: ONLY the owners — Dolo45 (exact username, ADMIN_USERNAME)
+// and Carmela (his co-admin, same exclusivity). Private-chat review and
+// safety flags are owner-only: Wesley and Carmela screen private chats.
+// Other admins can moderate users/uploads, but they can NEVER read
+// someone else's private chats or safety flags.
 function requireOwner(req, res, next) {
-  if (!req.user || !isOwnerUsername(req.user.username)) {
-    return res.status(403).json({ error: "Only Dolo45 (the owner) can review private chats" });
+  if (!req.user || !hasOwnerPower(req.user.username)) {
+    return res.status(403).json({ error: "Only Dolo45 and Carmela (the owners) can review private chats" });
   }
   next();
 }
@@ -1918,14 +1942,14 @@ async function savePrivateMessage(room, sender, text) {
       text,
       reasons: flags.map((f) => f.label)
     });
-    // Alert ONLY the owner (exact Dolo45) — for his review only.
-    // No other admin or member is told, and nothing is blocked,
+    // Alert ONLY the owners (Dolo45 and Carmela) — for their review
+    // only. No other admin or member is told, and nothing is blocked,
     // filtered, or auto-banned: the message was already saved and
     // delivered above. The alert carries the sender + the reason,
     // not the message text.
     try {
-      const owner = await User.findOne({ username: ADMIN_USERNAME });
-      if (owner && !owner.banned) {
+      const owners = await ownerPowerUsers();
+      for (const owner of owners) {
         await createNotification(owner._id, {
           type: "safety_flag",
           title: "Safety alert — private chat needs your review",
@@ -2368,13 +2392,13 @@ app.delete("/chat/rooms/:id/members/:userId", requireDb, requireAuth, async (req
 
 // --- Safety monitor (private chats) — OWNER ONLY ----------------------
 // Wesley's rule (Nov 16): private chat is PRIVATE. Only the people
-// in that chat can see it. Wesley (exact Dolo45) screens it himself.
-// Other admins / members can NEVER read someone else's private
-// chats. The monitor ONLY alerts Dolo45 when it sees malicious
-// behaviour, for his review only — no auto-action, no message
-// blocking, no filtering, no auto-ban. Messages are always saved
-// and delivered first (see savePrivateMessage); a flag never stops
-// a message. requireOwner enforces this on every route below.
+// in that chat can see it. Wesley (exact Dolo45) and Carmela screen
+// it themselves. Other admins / members can NEVER read someone else's
+// private chats. The monitor ONLY alerts Dolo45 and Carmela when it
+// sees malicious behaviour, for their review only — no auto-action,
+// no message blocking, no filtering, no auto-ban. Messages are always
+// saved and delivered first (see savePrivateMessage); a flag never
+// stops a message. requireOwner enforces this on every route below.
 
 // GET /admin/chat/rooms — every private room, with member names and
 // message counts, newest activity first.
@@ -2839,6 +2863,15 @@ app.post("/admin/users/:id/role", requireDb, requireAuth, requireAdmin, async (r
     }
     const target = await User.findById(req.params.id);
     if (!target) return res.status(404).json({ error: "User not found" });
+    // Dolo45's role can never be changed here — not even by Carmela.
+    // Carmela's role can only be changed by Dolo45 himself, so no
+    // other admin can strip her, and she can never strip him.
+    if (isOwnerUsername(target.username)) {
+      return res.status(403).json({ error: "Dolo45's role cannot be changed" });
+    }
+    if (hasOwnerPower(target.username) && !isOwnerUsername(req.user.username)) {
+      return res.status(403).json({ error: "Only Dolo45 can change Carmela's role" });
+    }
     target.role = role;
     await target.save();
     res.json({ success: true, user: publicUser(target) });
@@ -2862,6 +2895,16 @@ app.post("/admin/users/:id/ban", requireDb, requireAuth, requireAdmin, async (re
     }
     const target = await User.findById(req.params.id);
     if (!target) return res.status(404).json({ error: "User not found" });
+    // Dolo45 can never be banned — a ban does not self-heal the way
+    // a demotion does, so this guard is what keeps the owner from
+    // ever being locked out by another admin. Carmela can only be
+    // banned by Dolo45 himself.
+    if (isOwnerUsername(target.username)) {
+      return res.status(403).json({ error: "Dolo45 cannot be banned" });
+    }
+    if (hasOwnerPower(target.username) && !isOwnerUsername(req.user.username)) {
+      return res.status(403).json({ error: "Only Dolo45 can ban Carmela" });
+    }
     target.banned = banned;
     await target.save();
     res.json({ success: true, user: publicUser(target) });
@@ -2874,8 +2917,8 @@ app.post("/admin/users/:id/ban", requireDb, requireAuth, requireAdmin, async (re
 // POST /admin/users/:id/verify-revoke — take the verified badge off
 // an account (admin only, 2FA-gated when email is configured).
 // Admins can REVOKE only — they can never grant a badge without
-// email proof. Cannot revoke yourself, and cannot revoke the owner
-// (exact Dolo45) unless you ARE Dolo45.
+// email proof. Cannot revoke yourself, and cannot revoke an owner's
+// badge (Dolo45 or Carmela) unless you ARE Dolo45.
 app.post("/admin/users/:id/verify-revoke", requireDb, requireAuth, requireAdmin, async (req, res) => {
   try {
     const target = await User.findById(req.params.id);
@@ -2883,8 +2926,8 @@ app.post("/admin/users/:id/verify-revoke", requireDb, requireAuth, requireAdmin,
     if (String(target._id) === String(req.user._id)) {
       return res.status(400).json({ error: "You cannot revoke your own verified badge" });
     }
-    if (isOwnerUsername(target.username) && !isOwnerUsername(req.user.username)) {
-      return res.status(403).json({ error: "Only Dolo45 can change Dolo45's verified badge" });
+    if (hasOwnerPower(target.username) && !isOwnerUsername(req.user.username)) {
+      return res.status(403).json({ error: "Only Dolo45 can change an owner's verified badge" });
     }
     target.verified = false;
     target.verificationStatus = "revoked";
@@ -2905,17 +2948,17 @@ app.get("/admin/password-resets", requireDb, requireAuth, requireAdmin, async (r
   }
 });
 
-// POST /admin/password-resets/:id/approve — Dolo45 approves: the
-// reset code is issued. If email is configured, the code is emailed
-// exactly as before and nothing else changes. If email is NOT
-// configured, the code is still issued (same 6-digit code, hash,
-// 15-minute expiry, attempt limit) and returned in the response —
-// but ONLY to the owner (exact Dolo45): the owner reads it in the
-// Admin panel and shares it with the member himself (e.g. by phone).
-// A non-owner admin can never see a plaintext code: while email is
-// not configured, only the owner may approve. The member is notified
-// either way; the notification never promises an email that was
-// not sent.
+// POST /admin/password-resets/:id/approve — Dolo45 or Carmela
+// approves: the reset code is issued. If email is configured, the
+// code is emailed exactly as before and nothing else changes. If
+// email is NOT configured, the code is still issued (same 6-digit
+// code, hash, 15-minute expiry, attempt limit) and returned in the
+// response — but ONLY to Dolo45 or Carmela: they read it in the
+// Admin panel and share it with the member themselves (e.g. by
+// phone). A non-owner admin can never see a plaintext code: while
+// email is not configured, only Dolo45 or Carmela may approve. The
+// member is notified either way; the notification never promises an
+// email that was not sent.
 app.post("/admin/password-resets/:id/approve", requireDb, requireAuth, requireAdmin, async (req, res) => {
   try {
     const target = await User.findById(req.params.id);
@@ -2927,14 +2970,14 @@ app.post("/admin/password-resets/:id/approve", requireDb, requireAuth, requireAd
     const code = makeSixDigitCode();
     if (emailConfigured()) {
       const sent = await sendEmail(target.email, "Tap In password reset code",
-        `Your Tap In password reset code is ${code}. It expires in 15 minutes. Dolo45 approved this reset. If this wasn't you, ignore this email and tell Dolo45.`);
+        `Your Tap In password reset code is ${code}. It expires in 15 minutes. ${req.user.username} approved this reset. If this wasn't you, ignore this email and tell Dolo45.`);
       if (!sent.sent) return res.status(503).json({ error: "The reset email could not be sent — please try again later", emailConfigured: true });
-    } else if (!isOwnerUsername(req.user.username)) {
+    } else if (!hasOwnerPower(req.user.username)) {
       // No email service: the code cannot be emailed, so it must be
-      // relayed by the owner in person. Other admins cannot approve
-      // in this state — a plaintext code is never shown to anyone
-      // but the owner.
-      return res.status(403).json({ error: "Email is not set up yet — only Dolo45 can approve a reset right now, so he can share the code with the member directly.", emailConfigured: false });
+      // relayed by Dolo45 or Carmela in person. Other admins cannot
+      // approve in this state — a plaintext code is never shown to
+      // anyone but Dolo45 and Carmela.
+      return res.status(403).json({ error: "Email is not set up yet — only Dolo45 and Carmela can approve a reset right now, so they can share the code with the member directly.", emailConfigured: false });
     }
     target.passwordResetCodeHash = hashCode(code);
     target.passwordResetExpiresAt = new Date(Date.now() + CODE_TTL_MS);
@@ -2946,8 +2989,8 @@ app.post("/admin/password-resets/:id/approve", requireDb, requireAuth, requireAd
       type: "password_reset_approved",
       title: "Your password reset was approved",
       body: emailConfigured()
-        ? "Dolo45 approved your reset — check your email for the 6-digit code, then reset your password in Tap In."
-        : "Dolo45 approved your reset — he will share the 6-digit code with you directly. It expires in 15 minutes.",
+        ? `${req.user.username} approved your reset — check your email for the 6-digit code, then reset your password in Tap In.`
+        : `${req.user.username} approved your reset — they will share the 6-digit code with you directly. It expires in 15 minutes.`,
       fromUsername: req.user.username,
       refId: ""
     });
@@ -2975,7 +3018,7 @@ app.post("/admin/password-resets/:id/deny", requireDb, requireAuth, requireAdmin
     await createNotification(target._id, {
       type: "password_reset_denied",
       title: "Your password reset was not approved",
-      body: "Dolo45 did not approve your password reset request. If this was you, contact Dolo45.",
+      body: `${req.user.username} did not approve your password reset request. If this was you, contact Dolo45.`,
       fromUsername: req.user.username,
       refId: ""
     });
@@ -3268,8 +3311,9 @@ io.on("connection", (socket) => {
     // Safety monitor — ALERT ONLY, global chat too (Wesley, Nov 16).
     // Nothing here deletes, blocks, or auto-bans a global message:
     // it already went out above. A match only stores a flag for
-    // Dolo45 to review and alerts ONLY him — never other admins or
-    // members. Wrapped so a scan failure can never break the chat.
+    // Dolo45 and Carmela to review and alerts ONLY them — never other
+    // admins or members. Wrapped so a scan failure can never break
+    // the chat.
     // (The flag's `message` stays null: ChatFlag.message points at
     // the private ChatMessage model, so it cannot reference a global
     // message document — the flag still carries the sender + text.)
@@ -3285,8 +3329,8 @@ io.on("connection", (socket) => {
           text,
           reasons: gFlags.map((f) => f.label)
         });
-        const owner = await User.findOne({ username: ADMIN_USERNAME });
-        if (owner && !owner.banned) {
+        const ownerList = await ownerPowerUsers();
+        for (const owner of ownerList) {
           await createNotification(owner._id, {
             type: "safety_flag",
             title: "Safety alert — global chat needs your review",
@@ -3316,10 +3360,10 @@ io.on("connection", (socket) => {
   });
 
   // --- Owner auto-broadcast on Go Live ------------------------------
-  // When the OWNER (exact username Dolo45, ADMIN_USERNAME — never a
-  // case/whitespace variant, never the banned lowercase dolo45) goes
-  // live, Tap In automatically does the in-app broadcast that is
-  // actually possible from inside Tap In:
+  // When Dolo45 or Carmela (owner powers — exact usernames, never
+  // the banned lowercase dolo45) goes live, Tap In automatically
+  // does the in-app broadcast that is actually possible from inside
+  // Tap In:
   //   (a) a Feed post with the go-live text (members see it in Feed),
   //   (b) a 1-to-1 DM with the same text to every non-banned member
   //       (one DM thread per pair, reusing savePrivateMessage, so the
@@ -3335,20 +3379,21 @@ io.on("connection", (socket) => {
   // Guard: a Feed post / DM with this exact text in the last 10
   // minutes is not repeated, so a reconnect / double tap on Go Live
   // never spams the Feed or anyone's DMs twice.
-  const GO_LIVE_TEXT = "🔴 I'M LIVE on Tap In right now! Time to tap in! 🔥 Live stream, chat, video rooms — come tap in with me now. It's free for life if you sign up while it's free. Tap in. Stay tapped in. — Dolo45";
+  const goLiveText = (owner) => `🔴 I'M LIVE on Tap In right now! Time to tap in! 🔥 Live stream, chat, video rooms — come tap in with me now. It's free for life if you sign up while it's free. Tap in. Stay tapped in. — ${owner.username}`;
   async function announceOwnerGoLive(owner, broadcast) {
-    if (!isOwnerUsername(owner.username)) return null;
+    if (!hasOwnerPower(owner.username)) return null;
     const tenMinAgo = new Date(Date.now() - 10 * 60 * 1000);
+    const liveText = goLiveText(owner);
     const destinations = (owner.streamDestinations || [])
       .filter((d) => d.enabled && d.keyEnc)
       .map((d) => d.platform);
     let feedPosted = false;
     try {
       const recentPost = await Post.findOne({
-        userId: owner._id, text: GO_LIVE_TEXT, createdAt: { $gt: tenMinAgo }
+        userId: owner._id, text: liveText, createdAt: { $gt: tenMinAgo }
       });
       if (!recentPost) {
-        await Post.create({ userId: owner._id, username: owner.username, text: GO_LIVE_TEXT });
+        await Post.create({ userId: owner._id, username: owner.username, text: liveText });
         feedPosted = true;
       }
     } catch (err) { /* Feed post is a bonus — live still started */ }
@@ -3370,11 +3415,11 @@ io.on("connection", (socket) => {
             });
           }
           const recentDm = await ChatMessage.findOne({
-            room: room._id, senderId: owner._id, text: GO_LIVE_TEXT,
+            room: room._id, senderId: owner._id, text: liveText,
             createdAt: { $gt: tenMinAgo }
           });
           if (recentDm) continue;
-          await savePrivateMessage(room, owner, GO_LIVE_TEXT);
+          await savePrivateMessage(room, owner, liveText);
           dmCount++;
         } catch (err) { /* one failed DM must not stop the rest */ }
       }
@@ -3400,8 +3445,8 @@ io.on("connection", (socket) => {
       startedAt: new Date()
     };
     liveBroadcasts.set(key, broadcast);
-    // Owner auto-broadcast: Feed post + DM to every member (owner
-    // only, exact Dolo45). Runs in the background — the live stream
+    // Owner auto-broadcast: Feed post + DM to every member (Dolo45
+    // and Carmela only). Runs in the background — the live stream
     // itself never waits on it, and a failure here never stops it.
     try {
       const ownerUser = await User.findById(socket.user.id);
