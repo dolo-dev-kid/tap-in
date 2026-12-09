@@ -23,10 +23,13 @@ const PostSchema = new mongoose.Schema({
   // one-per-member post created when a member shares Tap In (Wesley,
   // 19 Nov 2026) — it shows in the global Welcome feed on the landing
   // page, and in the in-app Feed like any other post. The backend
-  // creates at most one welcome-share post per member.
+  // creates at most one welcome-share post per member. "new-member" is
+  // the one system post created when a member joins (Wesley, 9 Dec
+  // 2026) — "👋 {username} just joined Tap In", from the "Tap In"
+  // system author, so the home page is news from every member.
   kind: {
     type: String,
-    enum: ["post", "welcome-share"],
+    enum: ["post", "welcome-share", "new-member"],
     default: "post"
   },
   // Invite link carried by a welcome-share post (the member's referral

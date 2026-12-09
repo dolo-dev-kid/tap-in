@@ -129,6 +129,18 @@ const UserSchema = new mongoose.Schema({
     unique: true,
     sparse: true
   },
+  // Facebook sign-in (Wesley, 9 Dec 2026): the Facebook account's
+  // stable user id from the verified Graph API response, linked to
+  // this Tap In account. No Facebook access token is ever stored —
+  // only this id, which is what lets a later Facebook sign-in find
+  // the same account. Absent (never "") on accounts that never used
+  // Facebook, so the sparse unique index never collides on empty
+  // values.
+  facebookId: {
+    type: String,
+    unique: true,
+    sparse: true
+  },
   // Email verification — via a 6-digit code sent to the email above.
   // verified = the checkmark shown next to the username. No ID
   // documents are ever collected. The owner (exact username Dolo45)

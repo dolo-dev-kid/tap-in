@@ -148,6 +148,26 @@ function getGoogleClient() {
   return googleClient;
 }
 
+// --- Facebook sign-in (Wesley, 9 Dec 2026) ---------------------------
+// "Continue with Facebook" on the login + signup screens, via the
+// Facebook JS SDK: the frontend gets a user access token from FB.login
+// and the backend verifies it against the Graph API. The App ID comes
+// from FACEBOOK_APP_ID (public by design — Facebook requires it in
+// the page) and the App Secret from FACEBOOK_APP_SECRET (server only,
+// never sent to the frontend). The access token itself is NEVER
+// stored — only the verified Facebook user id (facebookId on the
+// account). Until Wesley creates a Facebook App (Login product,
+// authorized origin https://tap-in-cakt.onrender.com) and sets both
+// env vars, Facebook sign-in fails closed with a clear "not set up
+// yet" error and password login/signup are completely unaffected.
+// The app access token (appId|appSecret) is only used server-side to
+// ask Facebook's /debug_token whether the user's token really belongs
+// to this app; without the secret set, /me still proves the token is
+// a real Facebook token, but not that it was issued for Tap In.
+const FACEBOOK_APP_ID = (process.env.FACEBOOK_APP_ID || "").trim();
+const FACEBOOK_APP_SECRET = (process.env.FACEBOOK_APP_SECRET || "").trim();
+const FACEBOOK_GRAPH_VERSION = "v19.0";
+
 // Verify the JWT from `Authorization: Bearer <token>` and load the user.
 async function requireAuth(req, res, next) {
   const header = req.headers.authorization || "";
@@ -674,6 +694,33 @@ function publicPost(p) {
   };
 }
 
+// --- New-member news (Wesley, 9 Dec 2026) ---------------------------
+// When a member joins — password, Google or Facebook signup — the
+// home page gets a system Feed post announcing them, so the landing
+// page is news from every member. The post is from the "Tap In"
+// system author (not the member themself), kind "new-member", and
+// shows in the in-app Feed like any other post. userId is the new
+// member's id so an admin can trace/remove it; the member can also
+// delete it like their own post. One per account: a second call for
+// the same user creates nothing. Never throws — signup must never
+// break because the announcement failed.
+async function createNewMemberPost(user) {
+  try {
+    if (!user || !user._id || !user.username) return null;
+    const existing = await Post.findOne({ userId: user._id, kind: "new-member" });
+    if (existing) return existing;
+    return await Post.create({
+      userId: user._id,
+      username: "Tap In",
+      text: `👋 ${user.username} just joined Tap In — say what's up!`,
+      kind: "new-member"
+    });
+  } catch (err) {
+    console.warn("New-member post failed (signup already succeeded):", err.message);
+    return null;
+  }
+}
+
 // Routes
 app.get("/", (req, res) => {
   res.send("✨ Tap-In Backend Running");
@@ -802,6 +849,10 @@ app.post("/auth/register", requireDb, async (req, res) => {
         });
       }
     } catch (err) { /* signup already succeeded */ }
+
+    // Home-page news: a system Feed post announcing the new member,
+    // so the landing page shows every member joining.
+    await createNewMemberPost(user);
 
     res.json({
       success: true,
@@ -1106,6 +1157,8 @@ app.post("/auth/google", async (req, res) => {
           });
         }
       } catch (err) { /* signup already succeeded */ }
+      // Home-page news: a system Feed post announcing the new member.
+      await createNewMemberPost(user);
     }
 
     // Owner account created before ADMIN_USERNAME was set still
@@ -1126,6 +1179,267 @@ app.post("/auth/google", async (req, res) => {
     // NOT configured, 2FA cannot run — the admin logs in normally
     // (twoFactorVerified=false) and the frontend shows "2FA not
     // active yet". Google's own verification is the sign-in here;
+    // the emailed code is the second factor, exactly as with a
+    // password login.
+    if (user.role === "admin") {
+      if (emailConfigured() && user.emailVerified && user.email) {
+        const code = makeSixDigitCode();
+        const sent = await sendEmail(user.email, "Tap In admin sign-in code",
+          `Your Tap In admin sign-in code is ${code}. It expires in 15 minutes. If this wasn't you, change your password and tell Dolo45.`);
+        if (sent.sent) {
+          user.twoFactorCodeHash = hashCode(code);
+          user.twoFactorCodeExpiresAt = new Date(Date.now() + CODE_TTL_MS);
+          user.twoFactorCodeAttempts = 0;
+          user.twoFactorCodeSentAt = new Date();
+          await user.save();
+          const tempToken = jwt.sign({ id: user._id, username: user.username, role: user.role, purpose: "2fa" }, jwtSecret, { expiresIn: "10m" });
+          return res.json({ success: false, twoFactorRequired: true, emailConfigured: true, maskedEmail: maskEmail(user.email), tempToken });
+        }
+        console.warn("Admin 2FA code could not be sent — email send failed; admin login continues without 2FA this time.");
+      } else if (emailConfigured()) {
+        const tempToken = jwt.sign({ id: user._id, username: user.username, role: user.role, purpose: "2fa" }, jwtSecret, { expiresIn: "10m" });
+        return res.json({ success: false, twoFactorRequired: true, needsEmail: true, emailConfigured: true, tempToken });
+      }
+    }
+
+    // Backfill: accounts created before referral codes get theirs
+    // on login, so every existing member has a code to share.
+    let myCode = user.referralCode || null;
+    try { myCode = (await ensureReferralCode(user)) || myCode; } catch (err) { /* login already succeeded */ }
+
+    const token = jwt.sign(
+      {
+        id: user._id,
+        username: user.username,
+        role: user.role,
+        purpose: "full",
+        tokenVersion: user.tokenVersion || 0,
+        twoFactorVerified: user.role !== "admin" || !emailConfigured()
+      },
+      jwtSecret,
+      { expiresIn: "30d" }
+    );
+
+    res.json({
+      success: true,
+      token,
+      user: {
+        id: user._id,
+        username: user.username,
+        bio: user.bio,
+        avatar: user.avatar,
+        referralCode: myCode,
+        referredBy: user.referredBy || "",
+        profileSong: user.profileSong && user.profileSong.url ? user.profileSong : null,
+        role: user.role,
+        banned: Boolean(user.banned),
+        verified: Boolean(user.verified),
+        emailConfigured: emailConfigured(),
+        twoFactorPending: user.role === "admin" && !emailConfigured()
+      }
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// --- Facebook sign-in (Wesley, 9 Dec 2026) --------------------------
+// GET /auth/facebook/config — public: tells the login/signup screens
+// whether Facebook sign-in is configured, so the button can render (or
+// explain it isn't set up yet) without a rebuild. The App ID is
+// public by design (Facebook requires it in the page); the App Secret
+// is never used or sent here.
+app.get("/auth/facebook/config", (req, res) => {
+  res.json({ configured: Boolean(FACEBOOK_APP_ID), appId: FACEBOOK_APP_ID || null });
+});
+
+// POST /auth/facebook — sign in (or sign up) with a Facebook user
+// access token from the Facebook JS SDK (FB.login).
+// Body: { accessToken: "<Facebook user access token>", referralCode?: "<code>" }.
+// The token is verified against the Graph API: GET /me must return a
+// real Facebook user id, and when FACEBOOK_APP_SECRET is set the token
+// is also checked with /debug_token (app access token
+// appId|appSecret) to prove it was issued for THIS app — a token
+// minted for another app is rejected. Only the VERIFIED id/name/email
+// from Facebook's response are ever used — a client-sent email is
+// never trusted. The Facebook access token itself is NEVER stored;
+// only the Facebook user id (facebookId) is kept on the account.
+// Fails closed with 503 when no App ID is set. Linking is by
+// Facebook id first, then by verified email: an existing account with
+// that email is logged in as that account. Otherwise a new account is
+// created with a unique username derived from the Facebook name, email
+// verified by Facebook when one was shared (skips the 6-digit
+// email-code step), the referral code honoured if one was supplied,
+// and the normal new-member defaults. Banned accounts can never log
+// in this way, and a Facebook signup can never create an admin or the
+// owner username.
+app.post("/auth/facebook", async (req, res) => {
+  try {
+    if (!FACEBOOK_APP_ID) {
+      return res.status(503).json({ error: "Facebook sign-in is not set up yet — Dolo45 needs to add the Facebook App ID on the backend first. You can still log in with your password." });
+    }
+    const accessToken = typeof req.body?.accessToken === "string" ? req.body.accessToken.trim() : "";
+    if (!accessToken) return res.status(400).json({ error: "Facebook sign-in didn't return an access token — try again." });
+
+    if (!dbConnected) {
+      return res.status(503).json({ error: "Tap In's database is still being connected — logins and sign-ups will work once it is up. Please try again soon." });
+    }
+
+    // Verify the token with Facebook: /me must return a user id.
+    let me;
+    try {
+      const meRes = await fetch(`https://graph.facebook.com/${FACEBOOK_GRAPH_VERSION}/me?fields=id,name,email&access_token=${encodeURIComponent(accessToken)}`);
+      me = await meRes.json();
+    } catch (err) {
+      return res.status(502).json({ error: "Facebook couldn't be reached — check your connection and try again." });
+    }
+    if (!me || me.error || !me.id) {
+      return res.status(401).json({ error: "That Facebook sign-in couldn't be verified — try again." });
+    }
+    const facebookId = String(me.id);
+
+    // Prove the token belongs to THIS app (only possible when the
+    // App Secret is set — the app access token is appId|appSecret).
+    if (FACEBOOK_APP_SECRET) {
+      let debug;
+      try {
+        const debugRes = await fetch(`https://graph.facebook.com/${FACEBOOK_GRAPH_VERSION}/debug_token?input_token=${encodeURIComponent(accessToken)}&access_token=${encodeURIComponent(`${FACEBOOK_APP_ID}|${FACEBOOK_APP_SECRET}`)}`);
+        debug = await debugRes.json();
+      } catch (err) {
+        return res.status(502).json({ error: "Facebook couldn't be reached — check your connection and try again." });
+      }
+      const data = debug && debug.data;
+      if (!data || !data.is_valid || String(data.app_id) !== FACEBOOK_APP_ID) {
+        return res.status(401).json({ error: "That Facebook sign-in wasn't made for Tap In — try again." });
+      }
+    }
+
+    // Facebook only shares the email when the member allowed it —
+    // it may be absent. Never trust a client-sent email.
+    const facebookEmail = typeof me.email === "string" && me.email.trim() ? String(me.email).trim().toLowerCase() : "";
+    const facebookName = typeof me.name === "string" ? me.name : "";
+
+    // Link by Facebook id first, then by verified email.
+    let user = await User.findOne({ facebookId });
+    if (!user && facebookEmail) user = await User.findOne({ email: facebookEmail });
+    if (user && user.banned) {
+      return res.status(403).json({ error: "This account has been banned" });
+    }
+
+    if (user) {
+      // Existing account: link the Facebook id (so next time the id
+      // lookup hits first) and mark the email verified when Facebook
+      // shared one — Facebook already proved they own it.
+      let changed = false;
+      if (user.facebookId !== facebookId) { user.facebookId = facebookId; changed = true; }
+      if (facebookEmail && (!user.emailVerified || !user.verified)) {
+        user.emailVerified = true;
+        user.verified = true;
+        if (user.verificationStatus === "none") user.verificationStatus = "approved";
+        changed = true;
+      }
+      if (changed) await user.save();
+    } else {
+      // New account: derive a unique username from the Facebook name
+      // (or the email's local part). Never "Dolo45" in any case —
+      // that name (and the admin role) can only come from the
+      // existing owner account, never from a Facebook signup.
+      const referralCode = typeof (req.body?.referralCode || req.body?.ref) === "string"
+        ? String(req.body.referralCode || req.body.ref).trim()
+        : "";
+      let referrer = null;
+      if (referralCode) {
+        referrer = await findReferrerByCode(referralCode);
+        if (!referrer || referrer.banned) {
+          return res.status(400).json({ error: "That referral code doesn't belong to anyone — check the code, or sign up without one." });
+        }
+      }
+      const base = String(facebookName || (facebookEmail ? facebookEmail.split("@")[0] : "") || "member")
+        .replace(/[^A-Za-z0-9_]/g, "")
+        .slice(0, 20) || "member";
+      let username = base;
+      for (let attempt = 0; attempt < 20; attempt++) {
+        const candidate = attempt === 0 ? base : `${base}${attempt + 1}`;
+        if (sameUsername(candidate, ADMIN_USERNAME || "Dolo45")) continue;
+        if (!(await usernameTaken(User, candidate))) { username = candidate; break; }
+        username = candidate;
+      }
+      if (await usernameTaken(User, username) || sameUsername(username, ADMIN_USERNAME || "Dolo45")) {
+        return res.status(500).json({ error: "Couldn't pick a username for this Facebook account — try signing up with a username and password instead." });
+      }
+      // A password is required by the schema but a Facebook-only
+      // account never uses it: store a random hash nobody knows.
+      // The member can set a real password later via forgot-password
+      // (their email is verified, so the reset flow works).
+      const randomPassword = crypto.randomBytes(32).toString("hex");
+      const hashedPassword = await bcrypt.hash(randomPassword, 10);
+      user = await User.create({
+        username,
+        password: hashedPassword,
+        email: facebookEmail,
+        facebookId,
+        role: "user",
+        emailVerified: Boolean(facebookEmail),
+        verified: Boolean(facebookEmail),
+        verificationStatus: facebookEmail ? "approved" : "none",
+        referredBy: referrer ? referrer.username : ""
+      });
+      let myCode = null;
+      try { myCode = await ensureReferralCode(user); } catch (err) { /* signup already succeeded */ }
+      if (referrer) {
+        try {
+          const freshReferrer = await User.findById(referrer._id);
+          if (freshReferrer && !freshReferrer.banned) {
+            removeFriendRequest(freshReferrer, user.username);
+            removeFriendRequest(user, freshReferrer.username);
+            addFriendBothWays(freshReferrer, user);
+            await freshReferrer.save();
+            await user.save();
+            await createNotification(freshReferrer._id, {
+              type: "member_joined",
+              title: "Someone joined with your referral code",
+              body: `${username} signed up with your referral code — you're friends now.`,
+              fromUsername: username,
+              refId: username
+            });
+          }
+        } catch (err) { /* referral friending must never break signup */ }
+      }
+      try {
+        const admins = await User.find({ role: "admin" }).select("_id");
+        for (const admin of admins) {
+          if (String(admin._id) === String(user._id)) continue;
+          await createNotification(admin._id, {
+            type: "member_joined",
+            title: "New member joined Tap In",
+            body: `${username} just joined Tap In.`,
+            fromUsername: username,
+            refId: username
+          });
+        }
+      } catch (err) { /* signup already succeeded */ }
+      // Home-page news: a system Feed post announcing the new member.
+      await createNewMemberPost(user);
+    }
+
+    // Owner account created before ADMIN_USERNAME was set still
+    // becomes admin on login when the env var matches exactly.
+    if (isOwnerUsername(user.username) && user.role !== "admin") {
+      user.role = "admin";
+      await user.save();
+    }
+    if (isOwnerUsername(user.username) && !user.verified) {
+      user.verified = true;
+      user.verificationStatus = "approved";
+      await user.save();
+    }
+
+    // Admin two-factor (same rule as password login): admins must
+    // enter a one-time code emailed to their verified email AFTER
+    // signing in, before they get a full token. If email sending is
+    // NOT configured, 2FA cannot run — the admin logs in normally
+    // (twoFactorVerified=false) and the frontend shows "2FA not
+    // active yet". Facebook's own verification is the sign-in here;
     // the emailed code is the second factor, exactly as with a
     // password login.
     if (user.role === "admin") {
@@ -2074,6 +2388,31 @@ app.get("/members", requireDb, requireAuth, async (req, res) => {
   }
 });
 
+// GET /members/recent — the 5 most recently joined members, for the
+// "New members" section on the landing page (Wesley, 9 Dec 2026).
+// Logged-in only, same as the member directory: banned accounts never
+// appear, and no email or other private field is returned — just
+// username, verified checkmark and joined date.
+app.get("/members/recent", requireDb, requireAuth, async (req, res) => {
+  try {
+    const users = await User.find({ banned: { $ne: true } })
+      .select("_id username verified createdAt")
+      .sort({ createdAt: -1 })
+      .limit(5);
+    res.json({
+      success: true,
+      members: users.map((u) => ({
+        id: u._id,
+        username: u.username,
+        verified: Boolean(u.verified),
+        joinedAt: u.createdAt || null
+      }))
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // GET /users — find members by username (for starting a DM or adding
 // to a group). Logged-in only; returns id + username, never passwords.
 app.get("/users", requireDb, requireAuth, async (req, res) => {
@@ -2645,6 +2984,60 @@ async function sendFriendRequest(sender, friendName) {
   });
   return { status: 200, requestSent: true, target };
 }
+
+// GET /friends/suggestions — members you aren't friends with yet,
+// for the "Suggested friends" section on the home page and the
+// Friends tab (Wesley, 9 Dec 2026). Logged-in only. Excludes
+// yourself, your friends, and anyone with a pending request either
+// way (you sent one, or they sent you one). Dolo45 first, then
+// newest first, max 8. Only username, verified checkmark and joined
+// date — never emails or private fields. Banned accounts never
+// appear.
+app.get("/friends/suggestions", requireDb, requireAuth, async (req, res) => {
+  try {
+    const myFriends = new Set((req.user.friends || []).map((f) => String(f).toLowerCase()));
+    const myIncoming = new Set((req.user.friendRequests || []).map((r) => String(r.username).toLowerCase()));
+    const myNameLower = String(req.user.username).toLowerCase();
+    const users = await User.find({ banned: { $ne: true }, _id: { $ne: req.user._id } })
+      .select("_id username verified createdAt friendRequests")
+      .sort({ createdAt: -1 })
+      .limit(100);
+    const suggestions = users
+      .filter((u) => {
+        const nameLower = String(u.username).toLowerCase();
+        if (nameLower === myNameLower) return false;
+        if (myFriends.has(nameLower)) return false;
+        if (myIncoming.has(nameLower)) return false;
+        // They already got a request from me — don't suggest them again.
+        if ((u.friendRequests || []).some((r) => String(r.username).toLowerCase() === myNameLower)) return false;
+        return true;
+      })
+      .sort((a, b) => {
+        const aOwner = isOwnerUsername(a.username) ? 0 : 1;
+        const bOwner = isOwnerUsername(b.username) ? 0 : 1;
+        if (aOwner !== bOwner) return aOwner - bOwner;
+        return new Date(b.createdAt || 0) - new Date(a.createdAt || 0);
+      })
+      .slice(0, 8)
+      .map((u) => ({
+        id: u._id,
+        username: u.username,
+        verified: Boolean(u.verified),
+        joinedAt: u.createdAt || null
+      }));
+    res.json({
+      success: true,
+      suggestions,
+      me: {
+        username: req.user.username,
+        joinedAt: req.user.createdAt || null,
+        friendCount: (req.user.friends || []).length
+      }
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
 
 // GET /friends/requests — my pending incoming requests, newest first,
 // each with the requester's online / last-seen status (same display

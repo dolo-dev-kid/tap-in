@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import axiosInstance from "../api/axios";
 import GoogleSignInButton from "../components/GoogleSignInButton";
+import FacebookSignInButton from "../components/FacebookSignInButton";
 import { validConnectReturn } from "./Connect";
 
 const inputStyle = {
@@ -172,6 +173,7 @@ export default function Login() {
         {step === "login" && (
           <>
             <GoogleSignInButton onSuccess={finishLogin} onTwoFactor={handleGoogleTwoFactor} />
+            <FacebookSignInButton onSuccess={finishLogin} onTwoFactor={handleGoogleTwoFactor} />
             <form onSubmit={handleSubmit}>
               <input type="text" placeholder="Username" value={username} onChange={(e) => setUsername(e.target.value)} style={inputStyle} />
               <input type="password" placeholder="Password" value={password} onChange={(e) => setPassword(e.target.value)} style={inputStyle} />

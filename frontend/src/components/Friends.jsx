@@ -4,6 +4,7 @@ import ReferralBox from "./ReferralBox";
 import ShareTapIn from "./ShareTapIn";
 import SocialLinksRow from "./SocialLinks";
 import VerifiedBadge from "./VerifiedBadge";
+import FriendSuggestions from "./FriendSuggestions";
 import AdminProfileView from "./AdminProfileView";
 
 // Friends are the logged-in user's real friends from the database.
@@ -429,6 +430,11 @@ export default function Friends({ onNavigate }) {
           ))
         )}
       </div>
+
+      {/* Suggested friends (Wesley, 9 Dec 2026) — members you
+          aren't friends with yet, Dolo45 first. Same component as
+          the home page. */}
+      <FriendSuggestions />
 
       <div style={{ marginTop: 20 }}>
         {loading ? (

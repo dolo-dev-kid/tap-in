@@ -2,6 +2,9 @@ import { useEffect, useState } from "react";
 import axiosInstance from "../api/axios";
 import MyMerch from "./MyMerch";
 import WelcomeFeed from "./WelcomeFeed";
+import Feed from "./Feed";
+import NewMembers from "./NewMembers";
+import FriendSuggestions from "./FriendSuggestions";
 import { readRefFromUrl } from "./ReferralBox";
 
 export default function Landing({ authUser = null, onNavigate = null }) {
@@ -110,6 +113,20 @@ export default function Landing({ authUser = null, onNavigate = null }) {
             See all Dolo45 news →
           </button>
         )}
+      </div>
+
+      {/* New members + friend suggestions (Wesley, 9 Dec 2026) —
+          members-only, so both render nothing when logged out. */}
+      <NewMembers />
+
+      <FriendSuggestions />
+
+      {/* Everyone's posts on the home page (Wesley, 9 Dec 2026) —
+          the same Feed as the Feed tab: every member's posts, newest
+          first, with the composer when logged in. The three real-photo
+          WelcomeFeed posts and the Dolo45 News card above stay. */}
+      <div style={{ marginTop: 24, maxWidth: 920 }}>
+        <Feed />
       </div>
 
       <div

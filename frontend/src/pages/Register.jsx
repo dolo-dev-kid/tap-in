@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import axiosInstance from "../api/axios";
 import { readRefFromUrl } from "../components/ReferralBox";
 import GoogleSignInButton from "../components/GoogleSignInButton";
+import FacebookSignInButton from "../components/FacebookSignInButton";
 
 export default function Register() {
   const [username, setUsername] = useState("");
@@ -133,6 +134,12 @@ export default function Register() {
         )}
 
         <GoogleSignInButton
+          onSuccess={finishGoogleLogin}
+          onTwoFactor={handleGoogleTwoFactor}
+          referralCode={referralCode.trim() ? referralCode.trim().toUpperCase() : ""}
+        />
+
+        <FacebookSignInButton
           onSuccess={finishGoogleLogin}
           onTwoFactor={handleGoogleTwoFactor}
           referralCode={referralCode.trim() ? referralCode.trim().toUpperCase() : ""}
