@@ -45,8 +45,10 @@ function authHeaders() {
 // and mute control so it can always be stopped. Browsers sometimes
 // block autoplay with sound, so if the first play is blocked the big
 // Play button stays up front instead of failing silently. The song
-// stops when you leave the profile.
-function ProfileSongPlayer({ song }) {
+// stops when you leave the profile. Exported so a member's page can
+// play their song too (MemberProfileView); pass autoplay={false} to
+// show the controls without starting the song (feed sidebar).
+export function ProfileSongPlayer({ song, autoplay = true }) {
   const audioRef = useRef(null);
   const [playing, setPlaying] = useState(false);
   const [muted, setMuted] = useState(false);
@@ -60,8 +62,9 @@ function ProfileSongPlayer({ song }) {
     audio.addEventListener("play", onPlay);
     audio.addEventListener("pause", onPause);
     // Autoplay on profile open — the tap that opened the profile counts
-    // as the user's gesture in most browsers.
-    audio.play().catch(() => setBlocked(true));
+    // as the user's gesture in most browsers. Skipped when the player
+    // is used as a quiet preview (feed sidebar).
+    if (autoplay) audio.play().catch(() => setBlocked(true));
     return () => {
       audio.removeEventListener("play", onPlay);
       audio.removeEventListener("pause", onPause);

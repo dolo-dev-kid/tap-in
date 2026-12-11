@@ -690,6 +690,14 @@ function publicPost(p) {
     } : null,
     kind: p.kind || "post",
     link: p.link || "",
+    // Comments, oldest first, newest at the bottom like MySpace.
+    comments: (p.comments || []).map((c) => ({
+      id: String(c._id),
+      userId: c.userId,
+      username: c.username,
+      text: c.text,
+      createdAt: c.createdAt
+    })),
     createdAt: p.createdAt
   };
 }
@@ -1958,11 +1966,16 @@ app.delete("/stream/destinations/:platform", requireDb, requireAuth, async (req,
 app.get("/posts", requireDb, async (req, res) => {
   try {
     const filter = req.query?.kind === "welcome-share" ? { kind: "welcome-share" } : {};
+    // ?username= — one member's posts, for their profile page.
+    if (typeof req.query?.username === "string" && req.query.username.trim()) {
+      filter.username = req.query.username.trim();
+    }
     const posts = await Post.find(filter).sort({ createdAt: -1 }).limit(100);
     const names = [...new Set(posts.map((p) => p.username))];
-    const users = await User.find({ username: { $in: names } }).select("username verified");
+    const users = await User.find({ username: { $in: names } }).select("username verified avatar");
     const verifiedByName = new Map(users.map((u) => [u.username, Boolean(u.verified)]));
-    res.json({ posts: posts.map((p) => ({ ...publicPost(p), verified: verifiedByName.get(p.username) || false })) });
+    const avatarByName = new Map(users.map((u) => [u.username, dolo45Avatar(u)]));
+    res.json({ posts: posts.map((p) => ({ ...publicPost(p), verified: verifiedByName.get(p.username) || false, avatar: avatarByName.get(p.username) || "" })) });
   } catch (err) {
     res.status(500).json({
       error: err.message
@@ -2024,6 +2037,47 @@ app.delete("/posts/:id", requireDb, requireAuth, async (req, res) => {
       if (upload) await deleteUploadAndFile(upload);
     }
     await Post.deleteOne({ _id: post._id });
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// --- Post comments (MySpace-style timeline) ------------------------
+// POST /posts/:id/comments — logged-in members only. Body: { text }.
+// One comment per call, 300 characters max. The comment is stored on
+// the post itself and comes back inside publicPost.
+// DELETE /posts/:id/comments/:commentId — the comment's author, the
+// post's author, or an admin. Anyone else gets a 403.
+app.post("/posts/:id/comments", requireDb, requireAuth, async (req, res) => {
+  try {
+    const text = typeof req.body?.text === "string" ? req.body.text.trim() : "";
+    if (!text) return res.status(400).json({ error: "Write a comment first" });
+    if (text.length > 300) return res.status(400).json({ error: "Comments are 300 characters or fewer" });
+    const post = await Post.findById(req.params.id);
+    if (!post) return res.status(404).json({ error: "Post not found" });
+    post.comments.push({ userId: req.user._id, username: req.user.username, text });
+    await post.save();
+    const saved = post.comments[post.comments.length - 1];
+    res.status(201).json({ comment: { id: String(saved._id), userId: saved.userId, username: saved.username, text: saved.text, createdAt: saved.createdAt } });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.delete("/posts/:id/comments/:commentId", requireDb, requireAuth, async (req, res) => {
+  try {
+    const post = await Post.findById(req.params.id);
+    if (!post) return res.status(404).json({ error: "Post not found" });
+    const comment = (post.comments || []).id(req.params.commentId);
+    if (!comment) return res.status(404).json({ error: "Comment not found" });
+    const isCommentAuthor = String(comment.userId) === String(req.user._id);
+    const isPostOwner = String(post.userId) === String(req.user._id);
+    if (!isCommentAuthor && !isPostOwner && req.user.role !== "admin") {
+      return res.status(403).json({ error: "You can only delete your own comments" });
+    }
+    comment.deleteOne();
+    await post.save();
     res.json({ success: true });
   } catch (err) {
     res.status(500).json({ error: err.message });

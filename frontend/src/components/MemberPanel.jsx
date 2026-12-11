@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
 import io from "socket.io-client";
 import axiosInstance from "../api/axios";
+import { mediaUrl } from "../api/upload";
 import VerifiedBadge from "./VerifiedBadge";
 import AdminProfileView from "./AdminProfileView";
+import MemberProfileView from "./MemberProfileView";
 
 // Member / activity panel — Discord-style right rail, real data only.
 // LIVE NOW comes from GET /live (username, room, since — the backend
@@ -10,8 +12,23 @@ import AdminProfileView from "./AdminProfileView";
 // GET /chat/presence (people you already chat with) plus GET /members.
 // Refreshes every 15s and on live-started / live-ended / notification
 // socket events. Empty states say so plainly — never fake members.
+// Every row shows the member's profile picture, and anyone can open
+// anyone's page (their picture, theme song, bio and posts) — admins
+// get the full admin view, everyone else gets the member page.
 function authHeaders() {
   return { Authorization: `Bearer ${localStorage.getItem("token") || ""}` };
+}
+
+function avatarThumb(url, name, size) {
+  if (!url) return null;
+  return (
+    <img
+      src={mediaUrl(url)}
+      alt=""
+      style={{ width: size, height: size, borderRadius: "50%", objectFit: "cover", flexShrink: 0 }}
+      onError={(e) => { e.currentTarget.style.display = "none"; }}
+    />
+  );
 }
 
 export default function MemberPanel({ onNavigate }) {
@@ -76,7 +93,10 @@ export default function MemberPanel({ onNavigate }) {
       ) : (
         live.map((b, i) => (
           <div key={`${b.username}-${b.room}-${i}`} style={{ marginTop: 10, background: "#0e0e10", padding: 12, borderRadius: 8 }}>
-            <div style={{ fontWeight: "bold" }}>🔴 {b.username}<VerifiedBadge verified={members.find((m) => m.username === b.username)?.verified} /></div>
+            <div style={{ fontWeight: "bold", display: "flex", alignItems: "center", gap: 8 }}>
+              {avatarThumb(members.find((m) => m.username === b.username)?.avatar, b.username, 28)}
+              <span>🔴 {b.username}<VerifiedBadge verified={members.find((m) => m.username === b.username)?.verified} /></span>
+            </div>
             <div style={{ color: "#d3d3d8", fontSize: 14, marginTop: 4 }}>
               Room “{b.room}” · live {since(b.startedAt)}
             </div>
@@ -97,19 +117,26 @@ export default function MemberPanel({ onNavigate }) {
         <>
           {online.map((m) => (
             <div key={m.id} style={{ marginTop: 8, fontSize: 16, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6 }}>
-              <span>🟢 {m.username}<VerifiedBadge verified={m.verified} />{m.role === "admin" ? " 🛡️" : ""}</span>
-              {isAdmin && (
-                <button onClick={() => setViewingProfileId(m.id)} title="Admin only: view full profile" style={{ padding: "3px 8px", borderRadius: 6, background: "transparent", color: "#00eaff", border: "1px solid #00eaff", cursor: "pointer", fontSize: 11 }}>👤 View</button>
-              )}
+              <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                {avatarThumb(m.avatar, m.username, 28)}
+                <span>🟢 {m.username}<VerifiedBadge verified={m.verified} />{m.role === "admin" ? " 🛡️" : ""}</span>
+              </span>
+              <button onClick={() => setViewingProfileId(m.id)} title="Open their page — picture, theme song, bio and posts" style={{ padding: "3px 8px", borderRadius: 6, background: "transparent", color: "#00eaff", border: "1px solid #00eaff", cursor: "pointer", fontSize: 11 }}>👤 View</button>
             </div>
           ))}
           {presenceOnline.map((p) => (
-            <div key={p.userId} style={{ marginTop: 8, fontSize: 16 }}>🟢 {p.username}<VerifiedBadge verified={p.verified} /></div>
+            <div key={p.userId} style={{ marginTop: 8, fontSize: 16, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6 }}>
+              <span>🟢 {p.username}<VerifiedBadge verified={p.verified} /></span>
+              <button onClick={() => setViewingProfileId(p.userId)} title="Open their page — picture, theme song, bio and posts" style={{ padding: "3px 8px", borderRadius: 6, background: "transparent", color: "#00eaff", border: "1px solid #00eaff", cursor: "pointer", fontSize: 11 }}>👤 View</button>
+            </div>
           ))}
         </>
       )}
-      {viewingProfileId && (
+      {viewingProfileId && isAdmin && (
         <AdminProfileView userId={viewingProfileId} onClose={() => setViewingProfileId(null)} />
+      )}
+      {viewingProfileId && !isAdmin && (
+        <MemberProfileView userId={viewingProfileId} onClose={() => setViewingProfileId(null)} />
       )}
       {error && <p style={{ marginTop: 16, color: "#ffce54", fontSize: 14 }}>{error}</p>}
     </div>

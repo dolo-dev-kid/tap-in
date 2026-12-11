@@ -54,6 +54,16 @@ const PostSchema = new mongoose.Schema({
       default: "file"
     }
   },
+  // Comments on the post — MySpace-style. Embedded on the post
+  // (no separate collection): who said it, what they said, when.
+  // Text is capped at 300 characters; only the comment's author,
+  // the post's author, or an admin can delete one.
+  comments: [{
+    userId: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
+    username: { type: String, required: true },
+    text: { type: String, required: true, maxlength: 300 },
+    createdAt: { type: Date, default: Date.now }
+  }],
   createdAt: {
     type: Date,
     default: Date.now
