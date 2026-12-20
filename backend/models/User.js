@@ -205,6 +205,14 @@ const UserSchema = new mongoose.Schema({
     enabled: { type: Boolean, default: false },
     updatedAt: { type: Date, default: Date.now }
   }],
+  // AI Agent subscription: $1.99/month, one agent included (Amber/Christina).
+  aiAgentSubscription: {
+    status: { type: String, enum: ["none","active","trialing","cancelled","past_due"], default: "none" },
+    agent: { type: String, enum: ["amber","christina"], default: "amber" },
+    currentPeriodEnd: { type: Date, default: null },
+    provider: { type: String, default: "" },
+    updatedAt: { type: Date, default: null }
+  },
   createdAt: {
     type: Date,
     default: Date.now

@@ -262,6 +262,10 @@ function requireOwner(req, res, next) {
 // ONLY for the exact username "Dolo45" (case-sensitive — the separate
 // banned lowercase "dolo45" account never gets it), and only when the
 // account has no saved avatar of its own. A saved avatar always wins.
+// AI Sync: Amber + Christina private sync + $1.99/mo member AI agent (see AI_SYNC.md)
+const { registerAiSync } = require("./aiSync");
+registerAiSync(app, { requireAuth, requireAdmin, requireDb });
+
 const { DOLO45_AVATAR_DATA_URI } = require("./dolo45Avatar");
 const DOLO45_AVATAR_URL = DOLO45_AVATAR_DATA_URI;
 function dolo45Avatar(u) {

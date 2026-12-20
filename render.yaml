@@ -22,3 +22,15 @@ services:
       # MONGODB_URI=mongodb+srv://tapin_app_user:<password>@tap-in.vgmavh6.mongodb.net/tap-in
       # JWT_SECRET=<a long random secret, different from the leaked one>
       # FRONTEND_URL=https://<your-frontend-url>
+      - key: SERVICE_TOKEN
+        sync: false
+      - key: AMBER_SYNC_URL
+        value: https://amber-upzm.onrender.com
+      - key: CHRISTINA_SYNC_URL
+        sync: false
+      - key: SYNC_ADMIN_PIN
+        sync: false
+      - key: AI_AGENT_CHECKOUT_URL
+        sync: false
+      - key: PAYMENT_WEBHOOK_SECRET
+        sync: false
