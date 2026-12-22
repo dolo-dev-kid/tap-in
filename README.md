@@ -1,3 +1,5 @@
+<img src='tap-in-thumbnail.jpg' alt='Tap In' width='400'>
+
 # Tap-In
 
 Social media app with peer-to-peer calling, video chat, group chat, live stream and group stream.
