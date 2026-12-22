@@ -362,7 +362,10 @@ const DOLO45_BOOKING_URL = "https://muse.ai/s/book-dolo45-xlxd6xbxzxcxzxnwcp/XLl
 // --- Email (verification + admin 2FA + password reset) --------------
 // Tap In had NO email on accounts and NO mail service before this.
 // Sending uses SMTP from env only: SMTP_HOST, SMTP_PORT, SMTP_USER,
-// SMTP_PASS, SMTP_FROM (e.g. a Gmail app password, or any SMTP
+// SMTP_PASS, SMTP_FROM, SMTP_REPLY_TO. Sender account is
+// robinsonwesley206@gmail.com (Gmail app password on that account);
+// reply-to / forwarding destination is legendarylegacy465@gmail.com
+// (forwarding is a Gmail account setting, AUTH-SPEC.md §7).
 // provider). If any of those are missing, emailConfigured() is false
 // and NOTHING is sent — endpoints say so plainly and no code is
 // issued, so a code can never be "confirmed" that was never emailed.
@@ -388,7 +391,7 @@ async function sendEmail(to, subject, text) {
   const t = getTransporter();
   if (!t) return { sent: false, reason: "email_not_configured" };
   try {
-    await t.sendMail({ from: process.env.SMTP_FROM || process.env.SMTP_USER, to, subject, text });
+    await t.sendMail({ from: process.env.SMTP_FROM || process.env.SMTP_USER, replyTo: process.env.SMTP_REPLY_TO || "legendarylegacy465@gmail.com", to, subject, text });
     return { sent: true };
   } catch (err) {
     console.error("Email send failed:", err.message);
