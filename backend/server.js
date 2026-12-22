@@ -891,6 +891,7 @@ app.post("/auth/register", requireDb, async (req, res) => {
 app.post("/auth/login", requireDb, async (req, res) => {
   try {
     const { password } = req.body;
+    const rememberMe = req.body?.remember !== false; // stay logged in by default
     // Trim the typed name, and fall back to the tolerant lookup so a
     // member whose stored name has invisible whitespace/case drift
     // can still log in with the name they see on screen. Exact match
@@ -997,7 +998,7 @@ app.post("/auth/login", requireDb, async (req, res) => {
       },
       jwtSecret,
       {
-        expiresIn: "30d"
+        expiresIn: rememberMe ? "30d" : "1d"
       }
     );
 
@@ -1796,6 +1797,17 @@ app.get("/auth/me", requireDb, requireAuth, async (req, res) => {
       emailVerified: Boolean(req.user.emailVerified)
     }
   });
+});
+
+// POST /auth/refresh — sliding session: a valid full token gets a
+// fresh 30-day token, so active members/testers stay logged in and
+// never hit expiry mid-test. Preserves 2FA-verified status.
+app.post("/auth/refresh", requireDb, requireAuth, async (req, res) => {
+  const token = jwt.sign(
+    { id: req.user._id, username: req.user.username, role: req.user.role, purpose: "full", tokenVersion: req.user.tokenVersion || 0, twoFactorVerified: req.tokenTwoFactorVerified === true || req.user.role !== "admin" },
+    jwtSecret, { expiresIn: "30d" }
+  );
+  res.json({ success: true, token, user: { id: req.user._id, username: req.user.username, role: req.user.role } });
 });
 
 const RESET_RESPONSE = "If an account uses that email, Dolo45 will review the reset request. If it is approved, a code will be emailed to that address.";

@@ -104,18 +104,32 @@ export default function App() {
     let username = localStorage.getItem("tapin_username");
     let userId = localStorage.getItem("tapin_user_id");
     let role = localStorage.getItem("tapin_role");
-    if (!username) {
+    // Always validate + slide the session: if the token expires
+    // within 7 days, refresh it for a fresh 30 days so active
+    // members stay logged in. A 401 clears the stale token.
+    try {
+      const res = await axiosInstance.get("/auth/me", { headers: { Authorization: `Bearer ${token}` } });
+      if (res.data?.user?.username) {
+        username = res.data.user.username;
+        userId = String(res.data.user.id);
+        role = res.data.user.role || role;
+        localStorage.setItem("tapin_username", username);
+        localStorage.setItem("tapin_user_id", userId);
+        if (role) localStorage.setItem("tapin_role", role);
+      }
       try {
-        const res = await axiosInstance.get("/auth/me", { headers: { Authorization: `Bearer ${token}` } });
-        if (res.data?.user?.username) {
-          username = res.data.user.username;
-          userId = String(res.data.user.id);
-          role = res.data.user.role || role;
-          localStorage.setItem("tapin_username", username);
-          localStorage.setItem("tapin_user_id", userId);
-          if (role) localStorage.setItem("tapin_role", role);
+        const exp = JSON.parse(atob(token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))).exp;
+        if (exp && exp * 1000 - Date.now() < 7 * 86400000) {
+          const r = await axiosInstance.post("/auth/refresh", {}, { headers: { Authorization: `Bearer ${token}` } });
+          if (r.data?.token) localStorage.setItem("token", r.data.token);
         }
-      } catch (err) { /* token may be stale — shell stays logged out */ }
+      } catch (e) { /* refresh is best-effort */ }
+    } catch (err) {
+      if (err?.response?.status === 401) {
+        ["token", "tapin_username", "tapin_user_id", "tapin_role"].forEach((k) => localStorage.removeItem(k));
+        username = null;
+      }
+      /* network error: keep saved session, shell stays logged in */
     }
     setAuthUser(username ? { username, id: userId, role } : null);
   };

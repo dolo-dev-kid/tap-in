@@ -16,6 +16,7 @@ const btnStyle = {
 export default function Login() {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [remember, setRemember] = useState(true); // stay logged in by default
   const [error, setError] = useState("");
   const [info, setInfo] = useState("");
   const [loading, setLoading] = useState(false);
@@ -72,7 +73,7 @@ export default function Login() {
     e.preventDefault();
     setLoading(true); setError(""); setInfo("");
     try {
-      const response = await axiosInstance.post("/auth/login", { username, password });
+      const response = await axiosInstance.post("/auth/login", { username, password, remember });
       if (response.data.twoFactorRequired) {
         setTempToken(response.data.tempToken || "");
         setMaskedEmail(response.data.maskedEmail || "");
@@ -177,6 +178,7 @@ export default function Login() {
             <form onSubmit={handleSubmit}>
               <input type="text" placeholder="Username" value={username} onChange={(e) => setUsername(e.target.value)} style={inputStyle} />
               <input type="password" placeholder="Password" value={password} onChange={(e) => setPassword(e.target.value)} style={inputStyle} />
+              <label style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 15, fontSize: 14, color: "#ccc", cursor: "pointer" }}><input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} /> Stay logged in on this device</label>
               <button type="submit" disabled={loading} style={{ ...btnStyle, opacity: loading ? 0.6 : 1 }}>{loading ? "Logging in..." : "Login"}</button>
             </form>
           </>
