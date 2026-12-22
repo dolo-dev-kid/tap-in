@@ -20,7 +20,7 @@ services:
         value: production
       # Set these in the Render dashboard (never commit real values):
       # MONGODB_URI=mongodb+srv://tapin_app_user:<password>@tap-in.vgmavh6.mongodb.net/tap-in
-      # JWT_SECRET=<a long random secret, different from the leaked one>
+      # JWT_SECRET=<set-in-render-dashboard>
       # FRONTEND_URL=https://<your-frontend-url>
       - key: SERVICE_TOKEN
         sync: false
