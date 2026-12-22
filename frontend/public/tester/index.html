@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Tap In — You're Invited, Tester 👑</title>
+<meta name="description" content="Tap In by Legendary Legacy — Wesley picked you as an official tester. Tap in, make your account, keep it on your phone." />
+<meta property="og:title" content="Tap In — Legendary Legacy 👑" />
+<meta property="og:description" content="Wesley picked you as an official Tap In tester. Tap in and make your account." />
+<meta property="og:type" content="website" />
+<style>
+  body{margin:0;min-height:100vh;background:#0a0a0a;color:#f5e9c9;font-family:system-ui,-apple-system,sans-serif;display:flex;align-items:center;justify-content:center;padding:20px;box-sizing:border-box}
+  .card{background:#161310;border:1px solid #c9a227;border-radius:18px;padding:32px 26px;max-width:480px;width:100%;text-align:center;box-shadow:0 0 40px rgba(201,162,39,.25)}
+  .crown{font-size:54px;line-height:1}
+  h1{margin:10px 0 4px;font-size:34px;letter-spacing:1px;color:#e8c766}
+  .sub{color:#cbbd8f;margin:0 0 18px}
+  #who{font-size:20px;font-weight:700;color:#fff;margin:14px 0}
+  ol{text-align:left;margin:18px auto;max-width:360px;line-height:1.65;color:#e9dcb5}
+  a.btn{display:block;background:#c9a227;color:#111;font-weight:800;font-size:19px;text-decoration:none;padding:16px;border-radius:12px;margin-top:20px}
+  .note{font-size:13px;color:#9c8f68;margin-top:16px;line-height:1.5}
+  #status{font-size:13px;color:#8fbf7f;min-height:18px}
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="crown">👑</div>
+  <h1>TAP IN</h1>
+  <p class="sub">Legendary Legacy • RNO • FSO — Fly Shit Only</p>
+  <div id="who">You're an official tester.</div>
+  <div id="status">Checking you in…</div>
+  <ol>
+    <li>Tap the gold button and make your account.</li>
+    <li>Add Tap In to your home screen so it lives on your phone.</li>
+    <li>Poke around — chat, go live, tell Wesley what you think.</li>
+    <li>When the Google Play tester link drops, opt in and keep it installed 14 days so we can launch.</li>
+  </ol>
+  <a class="btn" id="open" href="https://tap-in-frontend.onrender.com/">OPEN TAP IN 👑</a>
+  <p class="note">This personal link lets Wesley know you tapped in. Appreciate you for real. — Wesley / Dolo45</p>
+</div>
+<script>
+  var params = new URLSearchParams(window.location.search);
+  var ref = (params.get('ref') || params.get('name') || '').trim();
+  if (ref) {
+    document.getElementById('who').textContent = ref + ", you're an official tester. 👑";
+    document.getElementById('open').href = 'https://tap-in-frontend.onrender.com/?ref=' + encodeURIComponent(ref);
+  }
+  // Record the visit (who clicked), then let them tap through.
+  fetch('https://tap-in-backend-2dck.onrender.com/api/tester-visit', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ref: ref || 'unknown' }),
+    keepalive: true
+  }).then(function (r) {
+    document.getElementById('status').textContent = r.ok ? '✓ Checked in — Wesley can see you tapped in.' : '';
+  }).catch(function () {
+    document.getElementById('status').textContent = '';
+  });
+</script>
+</body>
+</html>

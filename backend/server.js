@@ -266,6 +266,11 @@ function requireOwner(req, res, next) {
 const { registerAiSync } = require("./aiSync");
 registerAiSync(app, { requireAuth, requireAdmin, requireDb });
 
+// Tracked tester invites: POST /api/tester-visit + admin list
+// (see backend/testerVisits.js). Wesley sends /tester.html?ref=NAME.
+const { registerTesterVisits } = require("./testerVisits");
+registerTesterVisits(app, { requireAuth, requireAdmin, requireDb, mongoose });
+
 const { DOLO45_AVATAR_DATA_URI } = require("./dolo45Avatar");
 const DOLO45_AVATAR_URL = DOLO45_AVATAR_DATA_URI;
 function dolo45Avatar(u) {
