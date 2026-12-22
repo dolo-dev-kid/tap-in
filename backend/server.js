@@ -92,17 +92,20 @@ if (process.env.NODE_ENV === "production" && !JWT_SECRET) {
 // keeping the community safe, e.g. keeping creeps away from kids on the
 // app. It is not a bypass for other people's accounts, and admin
 // endpoints never return passwords or password hashes.
-// The owner's username is set by env var, never hardcoded here. On
-// register/login, an exact username match with ADMIN_USERNAME gets the
-// "admin" role. Set ADMIN_USERNAME in the backend env (Render: env vars;
-// local: backend/.env) to the owner's Tap In username.
-const ADMIN_USERNAME = process.env.ADMIN_USERNAME || "";
+// Superadmin (Wesley, 22 Dec 2026): the first registered exact
+// "Dolo45" account is the superadmin, and ADMIN_USERNAME in the
+// backend env (Render: env vars; local: backend/.env) overrides that
+// default. On register/login, an exact username match with
+// ADMIN_USERNAME gets the "admin" role and self-heals at login.
+// Wesley: register Dolo45 FIRST, before sharing tester links, so
+// nobody else can claim the name.
+const ADMIN_USERNAME = process.env.ADMIN_USERNAME || "Dolo45";
 function isOwnerUsername(username) {
   // EXACT, case-sensitive match only: the owner is "Dolo45" (capital
   // D). The lowercase account "dolo45" is a separate account that
   // Wesley banned — it must NEVER get the admin role. Do not make
-  // this case-insensitive. The env var is the only source of the
-  // owner username; nothing is hardcoded here.
+  // this case-insensitive. ADMIN_USERNAME (env, default exact
+  // "Dolo45") is the only source of the owner username.
   return Boolean(ADMIN_USERNAME) && username === ADMIN_USERNAME;
 }
 
@@ -3253,8 +3256,47 @@ app.post("/servers/create", requireDb, async (req, res) => {
 // All admin routes require a valid login AND role "admin". They return
 // public user info only — never passwords or password hashes.
 
-// GET /admin/users — list every account (admin only).
-app.get("/admin/users", requireDb, requireAuth, requireAdmin, async (req, res) => {
+
+// GET /api/admin/stats (alias /admin/stats) — admin panel counters:
+// total accounts, admins, banned, verified, online now, and tracked
+// tester-link visits (unique testers who clicked their ?ref= link).
+app.get(["/admin/stats", "/api/admin/stats"], requireDb, requireAuth, requireAdmin, async (req, res) => {
+  try {
+    const [totalUsers, admins, banned, verified] = await Promise.all([
+      User.countDocuments({}),
+      User.countDocuments({ role: "admin" }),
+      User.countDocuments({ banned: true }),
+      User.countDocuments({ verified: true })
+    ]);
+    let testerVisits = 0;
+    let uniqueTesters = 0;
+    try {
+      const TesterVisit = mongoose.models.TesterVisit;
+      if (TesterVisit) {
+        testerVisits = await TesterVisit.countDocuments({});
+        uniqueTesters = (await TesterVisit.distinct("ref")).length;
+      }
+    } catch (err) { /* tester counters are secondary */ }
+    res.json({
+      success: true,
+      stats: {
+        totalUsers,
+        admins,
+        banned,
+        verified,
+        online: typeof onlineUserIds !== "undefined" ? onlineUserIds.size : 0,
+        testerVisits,
+        uniqueTesters,
+        emailConfigured: emailConfigured()
+      }
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// GET /admin/users (alias /api/admin/users) — list every account (admin only).
+app.get(["/admin/users", "/api/admin/users"], requireDb, requireAuth, requireAdmin, async (req, res) => {
   try {
     const users = await User.find({}).select("-password").sort({ createdAt: 1 });
     res.json({ success: true, users: users.map(adminUser), emailConfigured: emailConfigured() });
@@ -3305,10 +3347,14 @@ app.get("/admin/users/:id/profile", requireDb, requireAuth, requireAdmin, async 
   }
 });
 
-// POST /admin/users/:id/role — set role to "user" or "admin" (admin only).
+// POST /admin/users/:id/role (alias /api/admin/users/:id/role) —
+// set role to "user" or "admin" (admin only). Wesley promotes the
+// 12 Google Play testers to admin here during the 14-day test, then
+// can demote them back to "user" after launch. Superadmin (exact
+// Dolo45 / ADMIN_USERNAME) is protected: nobody can change his role.
 // An admin cannot change their own role, so the owner can't lock
 // themselves out by accident.
-app.post("/admin/users/:id/role", requireDb, requireAuth, requireAdmin, async (req, res) => {
+app.post(["/admin/users/:id/role", "/api/admin/users/:id/role"], requireDb, requireAuth, requireAdmin, async (req, res) => {
   try {
     const { role } = req.body;
     if (!["user", "admin"].includes(role)) {

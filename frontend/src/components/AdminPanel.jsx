@@ -29,6 +29,9 @@ export default function AdminPanel() {
   const [viewingRoom, setViewingRoom] = useState(null);
   const [viewingProfileId, setViewingProfileId] = useState(null);
   const [roomMessages, setRoomMessages] = useState([]);
+  const [stats, setStats] = useState(null);
+  const [testerSummary, setTesterSummary] = useState([]);
+  const [testerTotal, setTesterTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -66,6 +69,22 @@ export default function AdminPanel() {
     } finally {
       setLoading(false);
     }
+  };
+
+  // Panel counters + tracked tester-link clicks (Wesley, 22 Dec 2026):
+  // who clicked their personal ?ref=NAME tester link, and how often.
+  const loadStats = async () => {
+    try {
+      const res = await axiosInstance.get("/api/admin/stats", { headers: authHeaders() });
+      setStats(res.data.stats || null);
+    } catch { /* stats are secondary */ }
+  };
+  const loadTesterVisits = async () => {
+    try {
+      const res = await axiosInstance.get("/api/admin/tester-visits", { headers: authHeaders() });
+      setTesterSummary(res.data.summary || []);
+      setTesterTotal(res.data.totalVisits || 0);
+    } catch { /* tester list is secondary */ }
   };
 
   const loadResetRequests = async () => {
@@ -175,6 +194,8 @@ export default function AdminPanel() {
 
   useEffect(() => {
     loadUsers();
+    loadStats();
+    loadTesterVisits();
     loadUploads();
     if (isOwner) { loadFlags(); loadChatRooms(); }
     loadResetRequests();
@@ -212,8 +233,8 @@ export default function AdminPanel() {
   };
 
   return (
-    <div style={{ padding: 40, color: "white", width: "100%" }}>
-      <h1>🛡️ Admin</h1>
+    <div style={{ padding: 40, color: "white", width: "100%", background: "#000", minHeight: "100%" }}>
+      <h1 style={{ color: "#d4af37" }}>👑 Tap In Admin — Legendary Legacy</h1>
       <p style={{ marginTop: 10, color: "#aaa", fontSize: 14 }}>
         Owner moderation for Tap In. You can see every account, promote or
         demote other users, and ban accounts for unlawful or ungodly
@@ -309,11 +330,11 @@ export default function AdminPanel() {
                   <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                     {u.role === "admin" ? (
                       <button onClick={() => setRole(u, "user")} style={btn}>
-                        Demote to user
+                        Remove admin
                       </button>
                     ) : (
                       <button onClick={() => setRole(u, "admin")} style={btn}>
-                        Make admin
+                        👑 Make admin
                       </button>
                     )}
                     {u.banned ? (
@@ -339,9 +360,64 @@ export default function AdminPanel() {
         </div>
       )}
 
-      <button onClick={loadUsers} style={{ ...btn, marginTop: 20 }}>
+      <button onClick={() => { loadUsers(); loadStats(); loadTesterVisits(); }} style={{ ...btn, marginTop: 20 }}>
         Refresh list
       </button>
+
+      {stats && (
+        <div style={{ marginTop: 32, display: "flex", gap: 12, flexWrap: "wrap" }}>
+          {[
+            ["Total accounts", stats.totalUsers],
+            ["Admins", stats.admins],
+            ["Online now", stats.online],
+            ["Verified", stats.verified],
+            ["Banned", stats.banned],
+            ["Tester link clicks", stats.testerVisits],
+            ["Unique testers", stats.uniqueTesters]
+          ].map(([label, value]) => (
+            <div key={label} style={{ background: "#111", border: "1px solid #d4af37", borderRadius: 12, padding: "14px 18px", minWidth: 130 }}>
+              <div style={{ fontSize: 26, fontWeight: "bold", color: "#d4af37" }}>{value}</div>
+              <div style={{ color: "#aaa", fontSize: 13 }}>{label}</div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      <h2 style={{ marginTop: 40, color: "#d4af37" }}>🧪 Google Play testers — tracked link clicks</h2>
+      <p style={{ marginTop: 10, color: "#aaa", fontSize: 14 }}>
+        Each tester gets a personal link ending in <strong style={{ color: "#fff" }}>?ref=TheirName</strong>.
+        This table shows exactly who clicked theirs. Promote each tester with
+        "👑 Make admin" above — they keep admin status during the 12-tester,
+        14-day Google Play closed test, and you can remove it after launch.
+        {testerTotal > 0 ? ` ${testerTotal} total click${testerTotal === 1 ? "" : "s"} so far.` : ""}
+      </p>
+      {testerSummary.length === 0 ? (
+        <p style={{ marginTop: 16, color: "#aaa" }}>No tester link clicks yet.</p>
+      ) : (
+        <div style={{ marginTop: 16, overflowX: "auto" }}>
+          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
+            <thead>
+              <tr style={{ color: "#d4af37", textAlign: "left" }}>
+                <th style={{ padding: 10, borderBottom: "1px solid #d4af37" }}>Tester (?ref=)</th>
+                <th style={{ padding: 10, borderBottom: "1px solid #d4af37" }}>Clicks</th>
+                <th style={{ padding: 10, borderBottom: "1px solid #d4af37" }}>First click</th>
+                <th style={{ padding: 10, borderBottom: "1px solid #d4af37" }}>Last click</th>
+              </tr>
+            </thead>
+            <tbody>
+              {testerSummary.map((t) => (
+                <tr key={t.ref} style={{ background: "#111" }}>
+                  <td style={{ padding: 10, fontWeight: "bold" }}>{t.ref}</td>
+                  <td style={{ padding: 10 }}>{t.clicks}</td>
+                  <td style={{ padding: 10, color: "#aaa" }}>{t.firstClick ? new Date(t.firstClick).toLocaleString() : "—"}</td>
+                  <td style={{ padding: 10, color: "#aaa" }}>{t.lastClick ? new Date(t.lastClick).toLocaleString() : "—"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <button onClick={loadTesterVisits} style={{ ...btn, marginTop: 16 }}>Refresh tester clicks</button>
 
       <h2 style={{ marginTop: 40 }}>🔑 Password reset requests — your approval needed</h2>
       <p style={{ marginTop: 10, color: "#aaa", fontSize: 14 }}>
@@ -566,9 +642,9 @@ export default function AdminPanel() {
 const btn = {
   padding: "8px 14px",
   borderRadius: 8,
-  background: "#2b2d31",
-  color: "#00eaff",
-  border: "1px solid #00eaff",
+  background: "#111",
+  color: "#d4af37",
+  border: "1px solid #d4af37",
   cursor: "pointer",
   fontSize: 13,
   fontWeight: "bold"

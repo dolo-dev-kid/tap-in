@@ -10,6 +10,7 @@
 // Endpoints:
 //   POST /api/tester-visit          public, {ref} -> {ok:true}
 //   GET  /api/admin/tester-visits   admin login -> {visits, summary}
+//        (alias /admin/tester-visits; shown in the /admin panel)
 //
 // Mounting: backend/server.js requires this module and calls
 // registerTesterVisits(app, { requireAuth, requireAdmin, requireDb,
@@ -65,7 +66,7 @@ function registerTesterVisits(app, { requireAuth, requireAdmin, requireDb, mongo
     }
   });
 
-  app.get("/api/admin/tester-visits", requireDb, requireAuth, requireAdmin, async (req, res) => {
+  app.get(["/api/admin/tester-visits", "/admin/tester-visits"], requireDb, requireAuth, requireAdmin, async (req, res) => {
     try {
       const visits = await TesterVisit.find({}).sort({ createdAt: -1 }).limit(500).lean();
       const byRef = {};
