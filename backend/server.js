@@ -19,6 +19,9 @@ const ChatMessage = require("./models/ChatMessage");
 const GlobalChatMessage = require("./models/GlobalChatMessage");
 const ChatFlag = require("./models/ChatFlag");
 const Notification = require("./models/Notification");
+const PushSubscription = require("./models/PushSubscription");
+const NotificationPreference = require("./models/NotificationPreference");
+const { deliverExternal, notificationStatus, defaultPreferences } = require("./notifications");
 const { scanChatMessage } = require("./chatFlags");
 const { sameUsername, findUserByUsername, usernameTaken } = require("./usernameLookup");
 
@@ -750,7 +753,7 @@ app.get("/", (req, res) => {
 });
 
 app.get("/health", (req, res) => {
-  res.json({ ok: true, db: dbConnected ? "connected" : "disconnected", uptime: process.uptime() });
+  res.json({ ok: true, db: dbConnected ? "connected" : "disconnected", uptime: process.uptime(), notifications: notificationStatus(emailConfigured()) });
 });
 
 // Live news for the Dolo45 News hub (24 Nov 2026) — Google News RSS
@@ -1584,6 +1587,24 @@ app.patch("/users/:id", requireDb, requireAuth, async (req, res) => {
     }
     await target.save();
     res.json({ id: target._id, username: target.username, bio: target.bio, avatar: target.avatar, verified: Boolean(target.verified), profileSong: target.profileSong && target.profileSong.url ? target.profileSong : null, friends: target.friends, servers: target.servers, socialLinks: publicSocialLinks(target) });
+    // Friend-update alert: friends hear about a profile update.
+    if (isSelf && (bio !== undefined || avatar !== undefined || profileSongUploadId !== undefined)) {
+      (async () => {
+        try {
+          for (const name of target.friends || []) {
+            const friend = await findUserByUsername(User, name);
+            if (!friend || String(friend._id) === String(target._id)) continue;
+            await createNotification(friend._id, {
+              type: "friend_update",
+              title: `${target.username} updated their Tap In profile`,
+              body: `${target.username} made an update — tap in and see what's new.`,
+              fromUsername: target.username,
+              refId: String(target._id)
+            });
+          }
+        } catch (err) { /* profile already saved */ }
+      })();
+    }
   } catch (err) {
     res.status(500).json({
       error: err.message
@@ -2042,6 +2063,26 @@ app.post("/posts", requireDb, requireAuth, async (req, res) => {
       media: media || undefined
     });
     res.json({ success: true, post: publicPost(post) });
+    // Friend-post alert (Wesley, 22 Dec 2026): every friend of the
+    // poster gets an in-app notification, which also delivers by
+    // push/email per their preferences. Fire-and-forget so posting
+    // never waits on notification delivery.
+    (async () => {
+      try {
+        const friendNames = req.user.friends || [];
+        for (const name of friendNames) {
+          const friend = await findUserByUsername(User, name);
+          if (!friend || String(friend._id) === String(req.user._id)) continue;
+          await createNotification(friend._id, {
+            type: "friend_post",
+            title: `${req.user.username} posted on Tap In`,
+            body: text ? text.slice(0, 120) : `${req.user.username} shared media on Tap In.`,
+            fromUsername: req.user.username,
+            refId: String(post._id)
+          });
+        }
+      } catch (err) { /* post already saved — alerts are a bonus */ }
+    })();
   } catch (err) {
     res.status(500).json({
       error: err.message
@@ -2087,6 +2128,15 @@ app.post("/posts/:id/comments", requireDb, requireAuth, async (req, res) => {
     await post.save();
     const saved = post.comments[post.comments.length - 1];
     res.status(201).json({ comment: { id: String(saved._id), userId: saved.userId, username: saved.username, text: saved.text, createdAt: saved.createdAt } });
+    if (String(post.userId) !== String(req.user._id)) {
+      createNotification(post.userId, {
+        type: "post_comment",
+        title: `${req.user.username} commented on your post`,
+        body: text.slice(0, 120),
+        fromUsername: req.user.username,
+        refId: String(post._id)
+      }).catch(() => {});
+    }
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -2917,6 +2967,17 @@ async function createNotification(userId, data) {
         for (const sid of sockets) io.to(sid).emit("notification", publicNotification(notification));
       }
     } catch (err) { /* stored notification is the source of truth */ }
+    // External legs (phone push + email) on the same stored row.
+    // Fire-and-forget: a message/post/call never waits on, or breaks
+    // because of, push/email configuration.
+    (async () => {
+      try {
+        const recipient = await User.findById(userId).select("_id email username");
+        if (!recipient) return;
+        const online = typeof onlineUserIds !== "undefined" && onlineUserIds.has(String(userId));
+        await deliverExternal({ notification, user: recipient, online, sendEmail });
+      } catch (err) { /* in-app row already stored */ }
+    })();
     return notification;
   } catch (err) {
     // A notification must never break the action that caused it.
@@ -2954,6 +3015,91 @@ app.get("/notifications", requireDb, requireAuth, async (req, res) => {
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
+});
+
+
+// GET /notifications/config — what delivery legs are actually on.
+// Booleans + the public VAPID key only; never any secret.
+app.get("/notifications/config", requireDb, requireAuth, async (req, res) => {
+  const prefs = await NotificationPreference.findOne({ userId: req.user._id }).lean();
+  const subscriptions = await PushSubscription.countDocuments({ userId: req.user._id });
+  res.json({
+    success: true,
+    ...notificationStatus(emailConfigured()),
+    subscriptions,
+    preferences: { ...defaultPreferences(), ...(prefs || {}) }
+  });
+});
+
+// POST /notifications/subscribe — register this browser for Web
+// Push. Body: the PushSubscription JSON { endpoint, keys:{p256dh,auth} }.
+app.post("/notifications/subscribe", requireDb, requireAuth, async (req, res) => {
+  try {
+    const endpoint = typeof req.body?.endpoint === "string" ? req.body.endpoint.trim() : "";
+    const p256dh = typeof req.body?.keys?.p256dh === "string" ? req.body.keys.p256dh : "";
+    const auth = typeof req.body?.keys?.auth === "string" ? req.body.keys.auth : "";
+    if (!endpoint.startsWith("https://") || !p256dh || !auth) {
+      return res.status(400).json({ error: "A valid push subscription (endpoint + keys) is required" });
+    }
+    await PushSubscription.findOneAndUpdate(
+      { endpoint },
+      { $set: { userId: req.user._id, kind: "webpush", endpoint, keys: { p256dh, auth }, userAgent: String(req.headers["user-agent"] || "").slice(0, 300), lastSeenAt: new Date() } },
+      { upsert: true, new: true }
+    );
+    res.json({ success: true, webPush: notificationStatus(emailConfigured()).webPush });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+// POST /notifications/unsubscribe — remove this browser/device.
+app.post("/notifications/unsubscribe", requireDb, requireAuth, async (req, res) => {
+  try {
+    const endpoint = typeof req.body?.endpoint === "string" ? req.body.endpoint.trim() : "";
+    const deviceToken = typeof req.body?.deviceToken === "string" ? req.body.deviceToken.trim() : "";
+    if (!endpoint && !deviceToken) return res.status(400).json({ error: "Give the endpoint or deviceToken to remove" });
+    await PushSubscription.deleteMany({
+      userId: req.user._id,
+      ...(endpoint ? { endpoint } : { deviceToken })
+    });
+    res.json({ success: true });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+// POST /notifications/device-token — register a native app token.
+// Body: { kind: "fcm"|"apns", deviceToken }. Stored now; sending
+// turns on with provider credentials (NOTIFICATIONS.md).
+app.post("/notifications/device-token", requireDb, requireAuth, async (req, res) => {
+  try {
+    const kind = req.body?.kind === "apns" ? "apns" : "fcm";
+    const deviceToken = typeof req.body?.deviceToken === "string" ? req.body.deviceToken.trim() : "";
+    if (!deviceToken || deviceToken.length > 4096) {
+      return res.status(400).json({ error: "A valid deviceToken is required" });
+    }
+    await PushSubscription.findOneAndUpdate(
+      { deviceToken },
+      { $set: { userId: req.user._id, kind, deviceToken, userAgent: String(req.headers["user-agent"] || "").slice(0, 300), lastSeenAt: new Date() } },
+      { upsert: true, new: true }
+    );
+    const status = notificationStatus(emailConfigured());
+    res.json({ success: true, nativePushConfigured: kind === "fcm" ? status.fcm : status.apns });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+// GET/PUT /notifications/preferences — my push/email/category choices.
+app.get("/notifications/preferences", requireDb, requireAuth, async (req, res) => {
+  const prefs = await NotificationPreference.findOne({ userId: req.user._id }).lean();
+  res.json({ success: true, preferences: { ...defaultPreferences(), ...(prefs || {}) } });
+});
+app.put("/notifications/preferences", requireDb, requireAuth, async (req, res) => {
+  try {
+    const update = { updatedAt: new Date() };
+    for (const key of ["push", "email", "calls", "messages", "posts", "friendUpdates"]) {
+      if (typeof req.body?.[key] === "boolean") update[key] = req.body[key];
+    }
+    const prefs = await NotificationPreference.findOneAndUpdate(
+      { userId: req.user._id }, { $set: update }, { upsert: true, new: true }
+    ).lean();
+    res.json({ success: true, preferences: { ...defaultPreferences(), ...prefs } });
+  } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
 // POST /notifications/:id/read — mark one notification read.
@@ -3753,7 +3899,61 @@ io.on("connection", (socket) => {
     );
   });
 
+
+  // --- Incoming call / video-call notifications -------------------
+  // Client emits "call-user" { toUserId|toUsername, kind:"audio"|"video",
+  // room, callId } when ringing someone. The callee gets: a live
+  // "incoming-call" socket event if online, a stored in-app
+  // notification, and push + email delivery (calls always email).
+  // "call-missed" records a missed call the same way.
+  const seenCallIds = socket.server.__tapInSeenCallIds ||
+    (socket.server.__tapInSeenCallIds = new Set());
+  async function notifyCall(data, missed) {
+    if (!socket.user || !data) return;
+    const kind = data.kind === "video" ? "video" : "audio";
+    const callId = typeof data.callId === "string" && data.callId ? data.callId.slice(0, 100) : "";
+    if (callId && !missed) {
+      if (seenCallIds.has(callId)) return;
+      seenCallIds.add(callId);
+      setTimeout(() => seenCallIds.delete(callId), 5 * 60 * 1000).unref?.();
+    }
+    let callee = null;
+    if (data.toUserId && ObjectId.isValid(data.toUserId)) callee = await User.findById(data.toUserId);
+    if (!callee && typeof data.toUsername === "string" && data.toUsername.trim()) {
+      callee = await findUserByUsername(User, data.toUsername.trim());
+    }
+    if (!callee || String(callee._id) === String(socket.user.id) || callee.banned) return;
+    const room = typeof data.room === "string" && data.room.trim() ? data.room.trim().slice(0, 100) : "global";
+    const type = missed ? "missed_call" : (kind === "video" ? "video_call" : "call");
+    const title = missed
+      ? `Missed ${kind} call from ${socket.user.username}`
+      : `${socket.user.username} is ${kind === "video" ? "video calling" : "calling"} you`;
+    await createNotification(callee._id, {
+      type, title,
+      body: missed ? `You missed a ${kind} call from ${socket.user.username} on Tap In.`
+                   : `Tap In to answer ${socket.user.username}'s ${kind} call.`,
+      fromUsername: socket.user.username,
+      refId: room
+    });
+    if (!missed) {
+      const sockets = userSockets.get(String(callee._id));
+      if (sockets) {
+        for (const sid of sockets) {
+          io.to(sid).emit("incoming-call", {
+            fromUsername: socket.user.username, fromUserId: socket.user.id,
+            kind, room, callId
+          });
+        }
+      }
+    }
+  }
+  socket.on("call-user", (data) => { notifyCall(data, false).catch(() => {}); });
+  socket.on("call-missed", (data) => { notifyCall(data, true).catch(() => {}); });
+
   socket.on("offer", (data) => {
+    if (data && (data.toUserId || data.toUsername)) {
+      notifyCall(data, false).catch(() => {});
+    }
     io.to(data.to).emit("offer", {
       sdp: data.sdp,
       from: socket.id
