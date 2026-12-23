@@ -6,20 +6,18 @@ import VerifiedBadge from "./VerifiedBadge";
 import AdminProfileView from "./AdminProfileView";
 import MemberProfileView from "./MemberProfileView";
 
-// Member / activity panel — Discord-style right rail, real data only.
-// LIVE NOW comes from GET /live (username, room, since — the backend
-// returns no viewer count, so none is shown). ONLINE NOW comes from
-// GET /chat/presence (people you already chat with) plus GET /members.
-// Refreshes every 15s and on live-started / live-ended / notification
-// socket events. Empty states say so plainly — never fake members.
-// Every row shows the member's profile picture, and anyone can open
-// anyone's page (their picture, theme song, bio and posts) — admins
-// get the full admin view, everyone else gets the member page.
+// Member / activity panel — real data only.
+// LIVE NOW: GET /live. ONLINE NOW: GET /online-users — everyone
+// active online right now, including you (Wesley, 23 Dec 2026),
+// Dolo45 first, with a live count. Refreshes every 15s and on
+// presence / live-started / live-ended / notification socket
+// events. Empty states say so plainly — never fake members.
+
 function authHeaders() {
   return { Authorization: `Bearer ${localStorage.getItem("token") || ""}` };
 }
 
-function avatarThumb(url, name, size) {
+function avatarThumb(url, size) {
   if (!url) return null;
   return (
     <img
@@ -33,8 +31,7 @@ function avatarThumb(url, name, size) {
 
 export default function MemberPanel({ onNavigate }) {
   const [live, setLive] = useState([]);
-  const [presence, setPresence] = useState([]);
-  const [members, setMembers] = useState([]);
+  const [online, setOnline] = useState([]);
   const [error, setError] = useState("");
   const isAdmin =
     typeof localStorage !== "undefined" && localStorage.getItem("tapin_role") === "admin";
@@ -44,14 +41,12 @@ export default function MemberPanel({ onNavigate }) {
     const token = localStorage.getItem("token");
     if (!token) return;
     try {
-      const [liveRes, presRes, memRes] = await Promise.all([
+      const [liveRes, onlineRes] = await Promise.all([
         axiosInstance.get("/live", { headers: authHeaders() }),
-        axiosInstance.get("/chat/presence", { headers: authHeaders() }),
-        axiosInstance.get("/members", { headers: authHeaders() })
+        axiosInstance.get("/online-users", { headers: authHeaders() })
       ]);
       setLive(liveRes.data?.live || []);
-      setPresence(presRes.data?.presence || []);
-      setMembers(memRes.data?.members || []);
+      setOnline(onlineRes.data?.online || []);
       setError("");
     } catch {
       setError("Could not load who's live / online right now.");
@@ -65,6 +60,7 @@ export default function MemberPanel({ onNavigate }) {
     let socket = null;
     if (token) {
       socket = io(import.meta.env.VITE_API_URL || "http://localhost:3001", { auth: { token } });
+      socket.on("presence", load);
       socket.on("live-started", load);
       socket.on("live-ended", load);
       socket.on("notification", load);
@@ -76,9 +72,6 @@ export default function MemberPanel({ onNavigate }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const online = members.filter((m) => m.online);
-  const onlineNames = new Set(online.map((m) => m.username));
-  const presenceOnline = presence.filter((p) => p.online && !onlineNames.has(p.username));
   const since = (startedAt) => {
     if (!startedAt) return "";
     const mins = Math.max(0, Math.floor((Date.now() - new Date(startedAt).getTime()) / 60000));
@@ -94,8 +87,8 @@ export default function MemberPanel({ onNavigate }) {
         live.map((b, i) => (
           <div key={`${b.username}-${b.room}-${i}`} style={{ marginTop: 10, background: "#0e0e10", padding: 12, borderRadius: 8 }}>
             <div style={{ fontWeight: "bold", display: "flex", alignItems: "center", gap: 8 }}>
-              {avatarThumb(members.find((m) => m.username === b.username)?.avatar, b.username, 28)}
-              <span>🔴 {b.username}<VerifiedBadge verified={members.find((m) => m.username === b.username)?.verified} /></span>
+              {avatarThumb(online.find((m) => m.username === b.username)?.avatar, 28)}
+              <span>🔴 {b.username}<VerifiedBadge verified={online.find((m) => m.username === b.username)?.verified} /></span>
             </div>
             <div style={{ color: "#d3d3d8", fontSize: 14, marginTop: 4 }}>
               Room “{b.room}” · live {since(b.startedAt)}
@@ -110,28 +103,30 @@ export default function MemberPanel({ onNavigate }) {
         ))
       )}
 
-      <h3 style={{ fontSize: 15, color: "#00eaff", letterSpacing: 1, marginTop: 24 }}>🟢 ONLINE NOW</h3>
-      {online.length === 0 && presenceOnline.length === 0 ? (
-        <p style={{ marginTop: 8, color: "#d3d3d8", fontSize: 15 }}>Nobody else is online right now.</p>
+      <h3 style={{ fontSize: 15, color: "#00eaff", letterSpacing: 1, marginTop: 24 }}>
+        🟢 ONLINE NOW ({online.length})
+      </h3>
+      {online.length === 0 ? (
+        <p style={{ marginTop: 8, color: "#d3d3d8", fontSize: 15 }}>Nobody is online right now.</p>
       ) : (
-        <>
-          {online.map((m) => (
-            <div key={m.id} style={{ marginTop: 8, fontSize: 16, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6 }}>
-              <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                {avatarThumb(m.avatar, m.username, 28)}
-                <span>🟢 {m.username}<VerifiedBadge verified={m.verified} />{m.role === "admin" ? " 🛡️" : ""}</span>
+        online.map((m) => (
+          <div key={m.id} style={{ marginTop: 8, fontSize: 16, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6 }}>
+            <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              {avatarThumb(m.avatar, 28)}
+              <span>
+                🟢 {m.username}<VerifiedBadge verified={m.verified} />
+                {m.role === "admin" ? " 🛡️" : ""}
+                {m.isSelf ? " (you)" : ""}
+                {m.isFriend && !m.isSelf ? " · friend" : ""}
               </span>
+            </span>
+            {!m.isSelf && (
               <button onClick={() => setViewingProfileId(m.id)} title="Open their page — picture, theme song, bio and posts" style={{ padding: "3px 8px", borderRadius: 6, background: "transparent", color: "#00eaff", border: "1px solid #00eaff", cursor: "pointer", fontSize: 11 }}>👤 View</button>
-            </div>
-          ))}
-          {presenceOnline.map((p) => (
-            <div key={p.userId} style={{ marginTop: 8, fontSize: 16, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6 }}>
-              <span>🟢 {p.username}<VerifiedBadge verified={p.verified} /></span>
-              <button onClick={() => setViewingProfileId(p.userId)} title="Open their page — picture, theme song, bio and posts" style={{ padding: "3px 8px", borderRadius: 6, background: "transparent", color: "#00eaff", border: "1px solid #00eaff", cursor: "pointer", fontSize: 11 }}>👤 View</button>
-            </div>
-          ))}
-        </>
+            )}
+          </div>
+        ))
       )}
+
       {viewingProfileId && isAdmin && (
         <AdminProfileView userId={viewingProfileId} onClose={() => setViewingProfileId(null)} />
       )}

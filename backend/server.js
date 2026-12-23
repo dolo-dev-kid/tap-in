@@ -67,10 +67,10 @@ if (!MONGODB_URI) {
   console.warn("⚠️  MONGODB_URI is not set — server will start, but auth/friends/servers need MongoDB. Copy backend/.env.example to backend/.env and set it.");
 } else {
   mongoose.connect(MONGODB_URI, { serverSelectionTimeoutMS: 5000 })
-    .then(() => { dbConnected = true; console.log("✅ MongoDB Connected"); ensureVerifiedSeed(); })
+    .then(() => { dbConnected = true; console.log("✅ MongoDB Connected"); ensureVerifiedSeed(); backfillAutoFriendOwner(); })
     .catch((err) => console.error("❌ MongoDB Error:", err.message));
 }
-mongoose.connection.on("connected", () => { dbConnected = true; ensureVerifiedSeed(); });
+mongoose.connection.on("connected", () => { dbConnected = true; ensureVerifiedSeed(); backfillAutoFriendOwner(); });
 mongoose.connection.on("disconnected", () => { dbConnected = false; });
 
 function requireDb(req, res, next) {
@@ -504,6 +504,35 @@ async function ensureVerifiedSeed() {
   } catch (err) { /* seed must never break startup */ }
 }
 
+
+// Backfill (Wesley, 23 Dec 2026): members who signed up BEFORE
+// auto-friend-on-signup also become Dolo45's friend automatically.
+// Idempotent, runs once per process on DB connect, no notification
+// spam. Skips Dolo45 himself, banned accounts, and any
+// case/whitespace variant of the owner name.
+let autoFriendBackfillRan = false;
+async function backfillAutoFriendOwner() {
+  if (autoFriendBackfillRan) return;
+  autoFriendBackfillRan = true;
+  try {
+    const owner = await User.findOne({ username: ADMIN_USERNAME, banned: { $ne: true } });
+    if (!owner) return;
+    const members = await User.find({ banned: { $ne: true }, _id: { $ne: owner._id } });
+    let ownerChanged = false;
+    for (const member of members) {
+      if (sameUsername(member.username, ADMIN_USERNAME)) continue;
+      const beforeOwner = (owner.friends || []).length;
+      const beforeMember = (member.friends || []).length;
+      removeFriendRequest(owner, member.username);
+      removeFriendRequest(member, owner.username);
+      addFriendBothWays(owner, member);
+      if ((member.friends || []).length !== beforeMember) await member.save();
+      if ((owner.friends || []).length !== beforeOwner) ownerChanged = true;
+    }
+    if (ownerChanged) await owner.save();
+  } catch (err) { /* backfill must never break startup */ }
+}
+
 // Public-safe shape for a user in admin listings: never include the
 // password field (hash included — it is never selected here).
 function publicUser(u) {
@@ -753,7 +782,7 @@ app.get("/", (req, res) => {
 });
 
 app.get("/health", (req, res) => {
-  res.json({ ok: true, db: dbConnected ? "connected" : "disconnected", uptime: process.uptime(), notifications: notificationStatus(emailConfigured()) });
+  res.json({ ok: true, db: dbConnected ? "connected" : "disconnected", uptime: process.uptime(), notifications: notificationStatus(emailConfigured()), features: { autoFriendOnSignup: true, onlineUsers: true } });
 });
 
 // Live news for the Dolo45 News hub (24 Nov 2026) — Google News RSS
@@ -876,6 +905,11 @@ app.post("/auth/register", requireDb, async (req, res) => {
       }
     } catch (err) { /* signup already succeeded */ }
 
+    // Auto-friend Dolo45 on signup (Wesley, 23 Dec 2026): every
+    // new member automatically becomes Dolo45's friend (mutual,
+    // no Accept tap) the moment they sign up — password, Google
+    // or Facebook. Never breaks signup.
+    try { await autoFriendWithOwner(user, "signup"); } catch (err) { /* signup already succeeded */ }
     // Home-page news: a system Feed post announcing the new member,
     // so the landing page shows every member joining.
     await createNewMemberPost(user);
@@ -885,7 +919,8 @@ app.post("/auth/register", requireDb, async (req, res) => {
       userId: user._id,
       role: user.role,
       referralCode: myCode || user.referralCode || null,
-      referredBy: user.referredBy || ""
+      referredBy: user.referredBy || "",
+      autoFriend: ADMIN_USERNAME
     });
   } catch (err) {
     res.status(500).json({
@@ -1184,6 +1219,11 @@ app.post("/auth/google", async (req, res) => {
           });
         }
       } catch (err) { /* signup already succeeded */ }
+      // Auto-friend Dolo45 on signup (Wesley, 23 Dec 2026): every
+      // new member automatically becomes Dolo45's friend (mutual,
+      // no Accept tap) the moment they sign up — password, Google
+      // or Facebook. Never breaks signup.
+      try { await autoFriendWithOwner(user, "signup"); } catch (err) { /* signup already succeeded */ }
       // Home-page news: a system Feed post announcing the new member.
       await createNewMemberPost(user);
     }
@@ -1445,6 +1485,11 @@ app.post("/auth/facebook", async (req, res) => {
           });
         }
       } catch (err) { /* signup already succeeded */ }
+      // Auto-friend Dolo45 on signup (Wesley, 23 Dec 2026): every
+      // new member automatically becomes Dolo45's friend (mutual,
+      // no Accept tap) the moment they sign up — password, Google
+      // or Facebook. Never breaks signup.
+      try { await autoFriendWithOwner(user, "signup"); } catch (err) { /* signup already succeeded */ }
       // Home-page news: a system Feed post announcing the new member.
       await createNewMemberPost(user);
     }
@@ -2539,6 +2584,40 @@ app.get("/members/recent", requireDb, requireAuth, async (req, res) => {
         joinedAt: u.createdAt || null
       }))
     });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+
+// GET /online-users (alias /presence/online) — who is active online
+// right now (Wesley, 23 Dec 2026). Logged-in only. Every member
+// with an open socket, including yourself (isSelf), Dolo45 first.
+// Only username, avatar, role, verified, friend status and last
+// seen — never emails or private fields. Banned accounts excluded.
+app.get(["/online-users", "/presence/online"], requireDb, requireAuth, async (req, res) => {
+  try {
+    const ids = [...onlineUserIds];
+    const users = ids.length
+      ? await User.find({ _id: { $in: ids }, banned: { $ne: true } })
+          .select("_id username avatar role verified lastSeenAt")
+      : [];
+    const myFriends = req.user.friends || [];
+    const online = users.map((u) => ({
+      id: String(u._id),
+      userId: String(u._id),
+      username: u.username,
+      avatar: dolo45Avatar(u),
+      role: u.role,
+      verified: Boolean(u.verified),
+      online: true,
+      isSelf: String(u._id) === String(req.user._id),
+      isFriend: myFriends.some((f) => sameUsername(f, u.username)),
+      lastSeenAt: u.lastSeenAt || null
+    })).sort((a, b) =>
+      (b.username === ADMIN_USERNAME) - (a.username === ADMIN_USERNAME) ||
+      a.username.localeCompare(b.username));
+    res.json({ success: true, count: online.length, online });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -3698,8 +3777,8 @@ app.post("/admin/password-resets/:id/deny", requireDb, requireAuth, requireAdmin
 // sockets (so two tabs / two devices both count, and a user stays
 // online until their LAST socket closes). lastSeenAt is also written
 // to MongoDB (User.lastSeenAt) on disconnect, so it survives a
-// restart. Presence is NEVER broadcast to strangers: updates go only
-// to people who share a DM/group with that user, plus admins.
+// restart. Presence updates go to every logged-in member online now
+// (Wesley, 23 Dec 2026) plus DM/group partners and admins.
 const onlineSocketCounts = new Map(); // userId -> open socket count
 const onlineUserIds = new Set(); // userIds with >= 1 open socket
 const userSockets = new Map(); // userId -> Set<socket id>
@@ -3708,6 +3787,10 @@ async function presenceRecipients(userId) {
   // Everyone who may see this user's online status: DM/group partners
   // and admins. Returns a Set of userIds (strings).
   const out = new Set([String(userId)]);
+  // Wesley, 23 Dec 2026: online status is visible to every logged-in
+  // member who is online right now, so the ONLINE NOW panel updates
+  // live for everyone — not only friends/DM partners/admins.
+  for (const uid of onlineUserIds) out.add(String(uid));
   try {
     const roomsList = await ChatRoom.find({ members: userId }).select("members");
     for (const r of roomsList) {
@@ -3740,9 +3823,10 @@ function emitPresenceTo(userIds, payload) {
 // Friends tab. The owner gets one "friend_accepted" alert so the bell
 // lights up. Never throws — callers wrap it, and it must never break
 // a socket connection.
-async function autoFriendWithOwner(socketUser) {
+async function autoFriendWithOwner(socketUser, source = "online") {
   if (!ADMIN_USERNAME) return;
-  if (!socketUser || !socketUser.id || !socketUser.username) return;
+  const socketUserId = socketUser && (socketUser.id || socketUser._id);
+  if (!socketUser || !socketUserId || !socketUser.username) return;
   // The owner coming online is not auto-friended to himself.
   if (socketUser.username === ADMIN_USERNAME) return;
   // Never touch a case/whitespace variant of the owner name (the
@@ -3750,7 +3834,7 @@ async function autoFriendWithOwner(socketUser) {
   if (sameUsername(socketUser.username, ADMIN_USERNAME)) return;
   const owner = await User.findOne({ username: ADMIN_USERNAME });
   if (!owner || owner.banned) return;
-  const user = await User.findById(socketUser.id);
+  const user = await User.findById(socketUserId);
   if (!user || user.banned) return;
   const ownerHasThem = (owner.friends || []).some((f) => sameUsername(f, user.username));
   const theyHaveOwner = (user.friends || []).some((f) => sameUsername(f, owner.username));
@@ -3771,7 +3855,9 @@ async function autoFriendWithOwner(socketUser) {
   await createNotification(owner._id, {
     type: "friend_accepted",
     title: `${user.username} is now your friend`,
-    body: `${user.username} came online and was added as your friend automatically.`,
+    body: source === "signup"
+      ? `${user.username} just signed up and was added as your friend automatically.`
+      : `${user.username} came online and was added as your friend automatically.`,
     fromUsername: user.username,
     refId: user.username
   });
