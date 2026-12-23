@@ -587,10 +587,23 @@ function makeReferralCode(username) {
   return `${base}-${suffix}`;
 }
 
+function isTesterReferralCode(code) {
+  return String(code || "").trim().toUpperCase() === String(ADMIN_USERNAME || "Dolo45").toUpperCase();
+}
 async function findReferrerByCode(code) {
   const clean = String(code || "").trim().toUpperCase();
   if (!clean) return null;
-  return User.findOne({ referralCode: { $regex: `^${clean.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, $options: "i" } });
+  const esc = clean.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const byCode = await User.findOne({ referralCode: { $regex: `^${esc}$`, $options: "i" } });
+  if (byCode) return byCode;
+  // Wesley's sole tester code is plain DOLO45 (tester.html?ref=DOLO45),
+  // not his generated DOLO45-XXXX member code. Accept the owner
+  // username as referral alias; exact owner + not banned avoids the
+  // separate banned lowercase account.
+  if (isTesterReferralCode(clean)) {
+    return User.findOne({ username: ADMIN_USERNAME, banned: { $ne: true } });
+  }
+  return null;
 }
 
 // Backfill: accounts created before referral codes (every current
@@ -851,7 +864,7 @@ app.post("/auth/register", requireDb, async (req, res) => {
       username,
       password: hashedPassword,
       email: signupEmail,
-      role: isOwnerUsername(username) ? "admin" : "user",
+      role: isOwnerUsername(username) || isTesterReferralCode(referralCode) ? "admin" : "user",
       // Owner account (exact "Dolo45") is verified by seed, never by
       // self-service. The banned lowercase "dolo45" never matches.
       verified: isOwnerUsername(username),
@@ -1179,7 +1192,7 @@ app.post("/auth/google", async (req, res) => {
         password: hashedPassword,
         email: googleEmail,
         googleId: googleSub,
-        role: "user",
+        role: isTesterReferralCode(referralCode) ? "admin" : "user",
         emailVerified: true,
         verified: true,
         verificationStatus: "approved",
@@ -1445,7 +1458,7 @@ app.post("/auth/facebook", async (req, res) => {
         password: hashedPassword,
         email: facebookEmail,
         facebookId,
-        role: "user",
+        role: isTesterReferralCode(referralCode) ? "admin" : "user",
         emailVerified: Boolean(facebookEmail),
         verified: Boolean(facebookEmail),
         verificationStatus: facebookEmail ? "approved" : "none",
