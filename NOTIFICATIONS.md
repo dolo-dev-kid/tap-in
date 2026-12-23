@@ -70,14 +70,19 @@ robinsonwesley206 after 2-Step on that account), `SMTP_FROM`,
 `SMTP_REPLY_TO`. Until then email is OFF and `/health` says so —
 no email is ever faked.
 
-### Web Push (phone, PWA/home-screen app) — needs VAPID + package
-1. `cd backend && npm install web-push` (commit package.json/lock).
-2. `npx web-push generate-vapid-keys` once.
-3. On Render backend env: `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`
-   (secret), `VAPID_SUBJECT=mailto:legendarylegacy465@gmail.com`.
-4. Member taps "Turn on phone notifications" and allows permission.
-   iPhone: Web Push requires the site added to the Home Screen
-   (iOS 16.4+); Android/desktop Chrome works in-browser.
+### Web Push (phone, PWA/home-screen app) — ON automatically
+`web-push` is a backend dependency. VAPID keys: env
+(`VAPID_PUBLIC_KEY`/`VAPID_PRIVATE_KEY`/`VAPID_SUBJECT`) wins if
+set; otherwise the backend generates a pair ONCE and stores it in
+MongoDB (`AppSetting` key `vapidKeys`, private key never exposed
+or logged), so restarts reuse it and subscriptions keep working.
+Member opens Notifications, taps "Turn on phone notifications",
+allows permission. iPhone: add Tap In to Home Screen first
+(Share → Add to Home Screen, iOS 16.4+), open from there, then
+turn on + Allow. Events: signup/join (admins/owner), DM, friend
+post picture/song/media, global chat (every member), calls.
+Global chat messages are saved to MongoDB before broadcast;
+history at `GET /chat/global/messages` (logged-in).
 Dead subscriptions (404/410) are pruned automatically.
 
 ### Native push (Google Play / App Store builds) — later

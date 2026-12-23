@@ -21,7 +21,7 @@ const ChatFlag = require("./models/ChatFlag");
 const Notification = require("./models/Notification");
 const PushSubscription = require("./models/PushSubscription");
 const NotificationPreference = require("./models/NotificationPreference");
-const { deliverExternal, notificationStatus, defaultPreferences } = require("./notifications");
+const { deliverExternal, notificationStatus, defaultPreferences, initVapid } = require("./notifications");
 const { scanChatMessage } = require("./chatFlags");
 const { sameUsername, findUserByUsername, usernameTaken } = require("./usernameLookup");
 
@@ -67,10 +67,10 @@ if (!MONGODB_URI) {
   console.warn("⚠️  MONGODB_URI is not set — server will start, but auth/friends/servers need MongoDB. Copy backend/.env.example to backend/.env and set it.");
 } else {
   mongoose.connect(MONGODB_URI, { serverSelectionTimeoutMS: 5000 })
-    .then(() => { dbConnected = true; console.log("✅ MongoDB Connected"); ensureVerifiedSeed(); backfillAutoFriendOwner(); })
+    .then(() => { dbConnected = true; console.log("✅ MongoDB Connected"); ensureVerifiedSeed(); backfillAutoFriendOwner(); initVapid(); })
     .catch((err) => console.error("❌ MongoDB Error:", err.message));
 }
-mongoose.connection.on("connected", () => { dbConnected = true; ensureVerifiedSeed(); backfillAutoFriendOwner(); });
+mongoose.connection.on("connected", () => { dbConnected = true; ensureVerifiedSeed(); backfillAutoFriendOwner(); initVapid(); });
 mongoose.connection.on("disconnected", () => { dbConnected = false; });
 
 function requireDb(req, res, next) {
@@ -2134,7 +2134,7 @@ app.post("/posts", requireDb, requireAuth, async (req, res) => {
           await createNotification(friend._id, {
             type: "friend_post",
             title: `${req.user.username} posted on Tap In`,
-            body: text ? text.slice(0, 120) : `${req.user.username} shared media on Tap In.`,
+            body: text ? text.slice(0, 120) : `${req.user.username} posted ${media ? (media.kind === "image" ? "a picture" : media.kind === "audio" ? "a song" : "media") : "on Tap In"}.`,
             fromUsername: req.user.username,
             refId: String(post._id)
           });
@@ -3113,6 +3113,7 @@ app.get("/notifications", requireDb, requireAuth, async (req, res) => {
 // GET /notifications/config — what delivery legs are actually on.
 // Booleans + the public VAPID key only; never any secret.
 app.get("/notifications/config", requireDb, requireAuth, async (req, res) => {
+  await initVapid();
   const prefs = await NotificationPreference.findOne({ userId: req.user._id }).lean();
   const subscriptions = await PushSubscription.countDocuments({ userId: req.user._id });
   res.json({
@@ -4157,12 +4158,15 @@ io.on("connection", (socket) => {
         }
       }
     } catch (err) { /* chat already went out — the flag is a bonus */ }
-    // Global chat notification: tell everyone who is online right
-    // now (except the sender) — a stored notification plus a live
-    // push, the same as every other notification. Offline members
-    // are NOT spammed with every global message.
+    // Global chat notification (Wesley, 23 Dec 2026): EVERY member
+    // gets a web/phone notification when someone messages global
+    // chat, online or offline (except the sender). Per-member
+    // preferences (push/messages toggles) are respected inside
+    // deliverExternal, so anyone can turn global alerts off.
     try {
-      for (const onlineId of [...onlineUserIds]) {
+      const members = await User.find({ banned: { $ne: true } }).select("_id").limit(500);
+      for (const member of members) {
+        const onlineId = String(member._id);
         if (onlineId === String(senderId)) continue;
         await createNotification(onlineId, {
           type: "message",

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import axiosInstance from "../api/axios";
+import PushNotifications from "./PushNotifications";
 
 // Notifications — the bell. Tap In had NO notification system at all
 // before this: no bell, no badge, no alert for friend requests,
@@ -137,6 +138,12 @@ export default function Notifications({ onNavigate, onCountChange }) {
           </span>
         )}
       </h1>
+      <div style={{ marginTop: 16 }}>
+        <PushNotifications />
+        <p style={{ color: "#aaa", marginTop: 8, fontSize: 14 }}>
+          iPhone: add Tap In to your Home Screen first (Share → Add to Home Screen), open it from there, then turn this on and tap Allow.
+        </p>
+      </div>
       <p style={{ color: "#aaa", marginTop: 8 }}>
         Friend requests, friends coming online, new messages, new members, and anyone going live — all in one place.
       </p>

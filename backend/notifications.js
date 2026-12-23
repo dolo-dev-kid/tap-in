@@ -20,6 +20,52 @@ let webpush = null;
 try { webpush = require("web-push"); } catch (err) { webpush = null; }
 
 const PushSubscription = require("./models/PushSubscription");
+const AppSetting = require("./models/AppSetting");
+
+// VAPID keys (Wesley, 23 Dec 2026): web notifications must just work
+// — nobody should have to paste keys into Render. Env keys win if
+// set; otherwise a pair is generated ONCE and stored in MongoDB
+// (AppSetting "vapidKeys") so every restart/redeploy reuses the
+// same pair and existing phone subscriptions keep working. The
+// private key is never exposed by any API and never logged.
+let vapidCache = null;
+let vapidInitPromise = null;
+function vapidSubject() {
+  return process.env.VAPID_SUBJECT || "mailto:legendarylegacy465@gmail.com";
+}
+async function initVapid() {
+  if (vapidCache) return vapidCache;
+  if (vapidInitPromise) return vapidInitPromise;
+  vapidInitPromise = (async () => {
+    if (!webpush) return null;
+    if (process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY) {
+      vapidCache = { publicKey: process.env.VAPID_PUBLIC_KEY, privateKey: process.env.VAPID_PRIVATE_KEY };
+      return vapidCache;
+    }
+    try {
+      const existing = await AppSetting.findOne({ key: "vapidKeys" }).lean();
+      if (existing && existing.value && existing.value.publicKey && existing.value.privateKey) {
+        vapidCache = { publicKey: existing.value.publicKey, privateKey: existing.value.privateKey };
+        return vapidCache;
+      }
+      const generated = webpush.generateVAPIDKeys();
+      // upsert with $setOnInsert so two instances racing at boot
+      // converge on ONE stored pair instead of overwriting.
+      const doc = await AppSetting.findOneAndUpdate(
+        { key: "vapidKeys" },
+        { $setOnInsert: { key: "vapidKeys", value: generated, updatedAt: new Date() } },
+        { upsert: true, new: true }
+      ).lean();
+      vapidCache = { publicKey: doc.value.publicKey, privateKey: doc.value.privateKey };
+      console.log("Web Push VAPID keys ready (stored in MongoDB)");
+      return vapidCache;
+    } catch (err) {
+      vapidInitPromise = null;
+      return null;
+    }
+  })();
+  return vapidInitPromise;
+}
 const NotificationPreference = require("./models/NotificationPreference");
 
 const CALL_TYPES = new Set(["call", "video_call", "missed_call"]);
@@ -27,7 +73,7 @@ const MESSAGE_TYPES = new Set(["message"]);
 const POST_TYPES = new Set(["friend_post", "post_comment"]);
 const FRIEND_TYPES = new Set([
   "friend_request", "friend_accepted", "friend_online",
-  "friend_update", "live", "referral", "new_member"
+  "friend_update", "live", "referral", "new_member", "member_joined"
 ]);
 
 function categoryForType(type) {
@@ -43,8 +89,7 @@ function defaultPreferences() {
 }
 
 function webPushConfigured() {
-  return Boolean(webpush && process.env.VAPID_PUBLIC_KEY &&
-    process.env.VAPID_PRIVATE_KEY && process.env.VAPID_SUBJECT);
+  return Boolean(webpush && vapidCache && vapidCache.publicKey && vapidCache.privateKey);
 }
 
 function notificationStatus(emailConfigured) {
@@ -53,7 +98,7 @@ function notificationStatus(emailConfigured) {
     liveSocket: true,
     webPush: webPushConfigured(),
     webPushPackageInstalled: Boolean(webpush),
-    vapidPublicKey: process.env.VAPID_PUBLIC_KEY || "",
+    vapidPublicKey: (vapidCache && vapidCache.publicKey) || "",
     email: Boolean(emailConfigured),
     fcm: Boolean(process.env.FCM_PROJECT_ID && process.env.FCM_SERVICE_ACCOUNT_JSON),
     apns: Boolean(process.env.APNS_KEY_ID && process.env.APNS_TEAM_ID && process.env.APNS_PRIVATE_KEY)
@@ -90,11 +135,7 @@ async function getPreferences(userId) {
 
 async function sendWebPush(sub, payload) {
   if (!webPushConfigured()) return { sent: false, reason: "webpush_not_configured" };
-  webpush.setVapidDetails(
-    process.env.VAPID_SUBJECT,
-    process.env.VAPID_PUBLIC_KEY,
-    process.env.VAPID_PRIVATE_KEY
-  );
+  webpush.setVapidDetails(vapidSubject(), vapidCache.publicKey, vapidCache.privateKey);
   try {
     await webpush.sendNotification(
       { endpoint: sub.endpoint, keys: sub.keys },
@@ -132,6 +173,7 @@ async function deliverExternal({ notification, user, online, sendEmail }) {
     };
 
     if (shouldPush(notification.type, prefs)) {
+      await initVapid();
       const subs = await PushSubscription.find({ userId: user._id }).lean();
       if (!subs.length) result.push.reason = "no_subscription";
       for (const sub of subs) {
@@ -170,6 +212,6 @@ async function deliverExternal({ notification, user, online, sendEmail }) {
 }
 
 module.exports = {
-  CALL_TYPES, categoryForType, defaultPreferences, webPushConfigured,
+  CALL_TYPES, categoryForType, defaultPreferences, webPushConfigured, initVapid,
   notificationStatus, shouldEmail, shouldPush, getPreferences, deliverExternal
 };
