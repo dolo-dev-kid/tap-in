@@ -213,6 +213,21 @@ const UserSchema = new mongoose.Schema({
     provider: { type: String, default: "" },
     updatedAt: { type: Date, default: null }
   },
+  // Official system account (Destiny welcome desk, 24 Dec 2026):
+  // created by the server with a random password nobody knows, only
+  // to send the welcome tutorial DM. Never a real member, never an
+  // admin. A real member who already owns the name is never marked
+  // as system — the welcome DM then falls back to the owner.
+  isSystemAccount: { type: Boolean, default: false },
+  // Welcome tutorial DM (24 Dec 2026): set once, at signup, when the
+  // tutorial lands as the first message in the new member's inbox.
+  // welcomeTutorialPushSentAt is set when the web-push leg actually
+  // reaches a phone — a brand-new account has no push subscription
+  // yet, so that usually happens when they first turn phone
+  // notifications on (see /notifications/subscribe).
+  welcomeTutorialSentAt: { type: Date, default: null },
+  welcomeTutorialPushSentAt: { type: Date, default: null },
+  welcomeTutorialRoomId: { type: String, default: "" },
   createdAt: {
     type: Date,
     default: Date.now

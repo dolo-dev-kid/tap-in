@@ -4,6 +4,8 @@ Welcome to **Tap In**, the Legendary Legacy / Dolo45 social + live app.
 Live app: https://tap-in-frontend.onrender.com
 Tester link: https://tap-in-frontend.onrender.com/tester.html?ref=DOLO45
 
+> **New members:** Destiny sends you this tutorial as the **first message in your inbox** the moment you sign up (password, Google or Facebook), with an alert. Turn on phone notifications (step 7) and the tutorial alert also pushes to your phone.
+
 ## 1. Create your account
 1. Tap **Sign up** (top right).
 2. Pick a username, add your email, and set a password — or sign in with Google/Facebook if those buttons show.

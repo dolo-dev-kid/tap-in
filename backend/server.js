@@ -24,6 +24,7 @@ const NotificationPreference = require("./models/NotificationPreference");
 const { deliverExternal, notificationStatus, defaultPreferences, initVapid } = require("./notifications");
 const { scanChatMessage } = require("./chatFlags");
 const { sameUsername, findUserByUsername, usernameTaken } = require("./usernameLookup");
+const { welcomeTutorialText } = require("./welcomeTutorial");
 
 const app = express();
 const server = http.createServer(app);
@@ -772,6 +773,115 @@ function publicPost(p) {
 // delete it like their own post. One per account: a second call for
 // the same user creates nothing. Never throws — signup must never
 // break because the announcement failed.
+
+// --- Welcome tutorial DM (Wesley, 24 Dec 2026) ---------------------
+// Every new member gets the Tap In tutorial as the FIRST message in
+// their inbox, from Destiny, the moment they sign up (password,
+// Google or Facebook), plus a push-eligible alert. Destiny is an
+// official system account created by the server with a random
+// password nobody knows. If a real member already owns the name
+// "Destiny", she is never impersonated — the DM falls back to the
+// owner (Dolo45) and is still signed Destiny. Idempotent: the
+// recipient's welcomeTutorialSentAt is set once and an existing
+// tutorial message in the thread is never duplicated. Existing
+// members are NOT backfilled/spammed — signup only.
+async function ensureDestinySystemAccount() {
+  const existing = await findUserByUsername(User, "Destiny");
+  if (existing) return existing.isSystemAccount && !existing.banned ? existing : null;
+  try {
+    const randomPassword = crypto.randomBytes(32).toString("hex");
+    return await User.create({
+      username: "Destiny",
+      password: await bcrypt.hash(randomPassword, 10),
+      role: "user",
+      verified: true,
+      verificationStatus: "approved",
+      isSystemAccount: true,
+      bio: "Official Tap In welcome desk — Legendary Legacy 👑"
+    });
+  } catch (err) {
+    // Lost a create race: use the account that won, if it is ours.
+    const winner = await findUserByUsername(User, "Destiny");
+    return winner && winner.isSystemAccount && !winner.banned ? winner : null;
+  }
+}
+
+async function sendWelcomeTutorial(user) {
+  if (!user || user.banned || user.isSystemAccount || isOwnerUsername(user.username)) return null;
+  const fresh = await User.findById(user._id);
+  if (!fresh || fresh.banned || fresh.welcomeTutorialSentAt) return null;
+  const sender = (await ensureDestinySystemAccount()) ||
+    (await User.findOne({ username: ADMIN_USERNAME, banned: { $ne: true } }));
+  if (!sender || String(sender._id) === String(fresh._id)) return null;
+  const ids = [String(sender._id), String(fresh._id)].sort();
+  const dmKey = ids.join("_");
+  let room = await ChatRoom.findOne({ dmKey });
+  if (!room) {
+    room = await ChatRoom.create({
+      type: "dm",
+      dmKey,
+      members: [sender._id, fresh._id],
+      memberUsernames: [sender.username, fresh.username],
+      createdBy: sender._id
+    });
+  }
+  const text = welcomeTutorialText(fresh.username);
+  let message = await ChatMessage.findOne({ room: room._id, senderId: sender._id, text });
+  if (!message) {
+    message = await ChatMessage.create({
+      room: room._id,
+      senderId: sender._id,
+      senderUsername: sender.username,
+      text
+    });
+    room.updatedAt = new Date();
+    await room.save();
+  }
+  // Destiny is in their friends list too, so the thread is easy to
+  // find again. Mutual, no Accept tap — same as auto-friend Dolo45.
+  try {
+    addFriendBothWays(sender, fresh);
+    await sender.save();
+  } catch (err) { /* the DM is already in the inbox */ }
+  fresh.welcomeTutorialSentAt = new Date();
+  fresh.welcomeTutorialRoomId = String(room._id);
+  await fresh.save();
+  // Push-eligible alert on the same stored-notification path as a
+  // normal DM: bell + live socket now, web push if a subscription
+  // somehow exists, email per the member's preferences. A brand-new
+  // account has no push subscription yet, so the phone leg normally
+  // fires from /notifications/subscribe when they first turn phone
+  // notifications on (deliverWelcomeTutorialPush below).
+  await createNotification(fresh._id, {
+    type: "message",
+    title: "👑 Welcome to Tap In — your tutorial",
+    body: "Destiny sent your Tap In tutorial. Open Chat to read it.",
+    fromUsername: sender.username,
+    refId: String(room._id)
+  });
+  return { room, message };
+}
+
+// Fire the welcome tutorial's web-push leg once the member actually
+// has a push subscription. Called from /notifications/subscribe.
+// Marks welcomeTutorialPushSentAt only when a push really went out,
+// so a preference-blocked or failed attempt stays pending.
+async function deliverWelcomeTutorialPush(userId) {
+  const user = await User.findById(userId).select("_id email username welcomeTutorialSentAt welcomeTutorialPushSentAt welcomeTutorialRoomId");
+  if (!user || !user.welcomeTutorialSentAt || user.welcomeTutorialPushSentAt) return;
+  const notification = await Notification.findOne({
+    userId: user._id, type: "message", refId: user.welcomeTutorialRoomId || ""
+  }).sort({ createdAt: -1 });
+  if (!notification) return;
+  // online=true: this is the push leg only — no duplicate email for
+  // a tutorial they were already alerted about at signup.
+  const result = await deliverExternal({ notification, user, online: true, sendEmail });
+  if (result && result.push && result.push.sent > 0) {
+    user.welcomeTutorialPushSentAt = new Date();
+    await user.save();
+  }
+}
+
 async function createNewMemberPost(user) {
   try {
     if (!user || !user._id || !user.username) return null;
@@ -923,6 +1033,10 @@ app.post("/auth/register", requireDb, async (req, res) => {
     // no Accept tap) the moment they sign up — password, Google
     // or Facebook. Never breaks signup.
     try { await autoFriendWithOwner(user, "signup"); } catch (err) { /* signup already succeeded */ }
+    // Welcome tutorial (Wesley, 24 Dec 2026): first message in the
+    // new member's inbox, from Destiny, + push-eligible alert.
+    // Never breaks signup.
+    try { await sendWelcomeTutorial(user); } catch (err) { /* signup already succeeded */ }
     // Home-page news: a system Feed post announcing the new member,
     // so the landing page shows every member joining.
     await createNewMemberPost(user);
@@ -1237,6 +1351,10 @@ app.post("/auth/google", async (req, res) => {
       // no Accept tap) the moment they sign up — password, Google
       // or Facebook. Never breaks signup.
       try { await autoFriendWithOwner(user, "signup"); } catch (err) { /* signup already succeeded */ }
+      // Welcome tutorial (Wesley, 24 Dec 2026): first message in the
+      // new member's inbox, from Destiny, + push-eligible alert.
+      // Never breaks signup.
+      try { await sendWelcomeTutorial(user); } catch (err) { /* signup already succeeded */ }
       // Home-page news: a system Feed post announcing the new member.
       await createNewMemberPost(user);
     }
@@ -1503,6 +1621,10 @@ app.post("/auth/facebook", async (req, res) => {
       // no Accept tap) the moment they sign up — password, Google
       // or Facebook. Never breaks signup.
       try { await autoFriendWithOwner(user, "signup"); } catch (err) { /* signup already succeeded */ }
+      // Welcome tutorial (Wesley, 24 Dec 2026): first message in the
+      // new member's inbox, from Destiny, + push-eligible alert.
+      // Never breaks signup.
+      try { await sendWelcomeTutorial(user); } catch (err) { /* signup already succeeded */ }
       // Home-page news: a system Feed post announcing the new member.
       await createNewMemberPost(user);
     }
@@ -3139,6 +3261,10 @@ app.post("/notifications/subscribe", requireDb, requireAuth, async (req, res) =>
       { $set: { userId: req.user._id, kind: "webpush", endpoint, keys: { p256dh, auth }, userAgent: String(req.headers["user-agent"] || "").slice(0, 300), lastSeenAt: new Date() } },
       { upsert: true, new: true }
     );
+    // First phone subscription: fire the welcome tutorial push if
+    // it is still pending (it could not reach a phone at signup —
+    // no subscription existed yet). Never breaks subscribing.
+    try { await deliverWelcomeTutorialPush(req.user._id); } catch (err) { /* subscription already saved */ }
     res.json({ success: true, webPush: notificationStatus(emailConfigured()).webPush });
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
