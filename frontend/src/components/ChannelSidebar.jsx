@@ -19,7 +19,8 @@ const VOICE_CHANNELS = [
 const MORE = [
   { id: "servers", icon: "🛡️", label: "Servers" },
   { id: "overlay", icon: "🎨", label: "Overlay" },
-  { id: "settings", icon: "⚙️", label: "Settings" }
+  { id: "settings", icon: "⚙️", label: "Settings" },
+  { id: "tutorial", icon: "❓", label: "How to use Tap In" }
 ];
 
 export default function ChannelSidebar({ page, onNavigate, servers = [], selectedServer, onSelectServer, friendRequestCount = 0, notificationCount = 0, authUser = null, onLogout = null }) {

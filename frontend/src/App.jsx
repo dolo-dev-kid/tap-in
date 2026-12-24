@@ -48,6 +48,7 @@ import Settings from "./components/Settings";
 import AdminPanel from "./components/AdminPanel";
 import ShareModal from "./components/ShareModal";
 import Dolo45News from "./components/Dolo45News";
+import Tutorial, { TutorialModal } from "./components/Tutorial";
 
 // Pages where the LIVE NOW / ONLINE NOW right column belongs.
 const MEMBER_PANEL_PAGES = ["chat", "video", "servers", "dashboard"];
@@ -66,6 +67,7 @@ const PAGE_TITLES = {
   overlay: "Overlay",
   settings: "Settings",
   admin: "Admin",
+  tutorial: "❓ How to use Tap In",
 };
 
 export default function App() {
@@ -88,6 +90,11 @@ export default function App() {
   );
   const [topSearch, setTopSearch] = useState("");
   const [shareOpen, setShareOpen] = useState(false);
+  // First-visit onboarding tour; ❓ Help reopens it any time.
+  const [tutorialOpen, setTutorialOpen] = useState(() => {
+    try { return typeof localStorage !== "undefined" && !localStorage.getItem("tapin_tutorial_seen"); }
+    catch (e) { return false; }
+  });
   // Auth state lives HERE, not scattered as localStorage reads in
   // every component. That was the Log in / Sign up bug (Nov 16):
   // the shell read tapin_username once at mount, so after a login
@@ -309,6 +316,14 @@ export default function App() {
         <div className="tapin-topbar-right">
           <button
             className="tapin-panel-toggle"
+            onClick={() => setTutorialOpen(true)}
+            title="How to use Tap In"
+            aria-label="How to use Tap In"
+          >
+            ❓ Help
+          </button>
+          <button
+            className="tapin-panel-toggle"
             onClick={() => setShareOpen(true)}
             title="Share Tap In"
             aria-label="Share Tap In"
@@ -351,6 +366,7 @@ export default function App() {
         </div>
       </header>
       <ShareModal open={shareOpen} onClose={() => setShareOpen(false)} />
+      <TutorialModal open={tutorialOpen} onClose={() => setTutorialOpen(false)} />
 
       {/* ── Body: left nav | main | right live/chat column ───── */}
       <div className="tapin-body">
@@ -402,6 +418,7 @@ export default function App() {
           {page === "overlay" && <Overlay />}
           {page === "settings" && <Settings />}
           {page === "admin" && <AdminPanel />}
+          {page === "tutorial" && <Tutorial />}
         </main>
 
         {showRightPanel && rightOpen && (
