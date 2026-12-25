@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import axiosInstance from "../api/axios";
 import ReferralBox from "./ReferralBox";
 import ShareTapIn from "./ShareTapIn";
+import AddFriendsSocial from "./AddFriendsSocial";
 import SocialLinksRow from "./SocialLinks";
 import VerifiedBadge from "./VerifiedBadge";
 import FriendSuggestions from "./FriendSuggestions";
@@ -214,6 +215,7 @@ export default function Friends({ onNavigate }) {
 
       <ReferralBox compact />
       <ShareTapIn code={referralCode} />
+      <AddFriendsSocial referralCode={referralCode} onRequestSent={loadRequests} />
 
       {/* Friend Requests — always visible at the top, with a count,
           so a request can never sit hidden the way it used to. */}

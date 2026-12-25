@@ -408,7 +408,7 @@ export default function App() {
           {page === "news" && <Dolo45News />}
           {page === "video" && <VideoChat initialRoom={liveRoom} />}
           {page === "chat" && <ChatPanel />}
-          {page === "profile" && <Profile />}
+          {page === "profile" && <Profile onNavigate={navigate} />}
           {page === "friends" && <Friends onNavigate={navigate} />}
           {page === "notifications" && (
             <Notifications onNavigate={navigate} onCountChange={setNotificationCount} />

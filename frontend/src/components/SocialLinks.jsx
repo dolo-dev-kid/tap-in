@@ -10,6 +10,8 @@
 export const SOCIAL_PLATFORMS = [
   { key: "instagram", label: "Instagram", icon: "📸", placeholder: "instagram.com/yourname or @yourname", handleUrl: (h) => `https://instagram.com/${h}` },
   { key: "facebook", label: "Facebook", icon: "👍", placeholder: "facebook.com/yourname or yourname", handleUrl: (h) => `https://facebook.com/${h}` },
+  { key: "snapchat", label: "Snapchat", icon: "👻", placeholder: "snapchat.com/add/yourname or yourname", handleUrl: (h) => `https://snapchat.com/add/${h}` },
+  { key: "x", label: "X", icon: "𝕏", placeholder: "x.com/yourname or @yourname", handleUrl: (h) => `https://x.com/${h}` },
   { key: "tiktok", label: "TikTok", icon: "🎵", placeholder: "tiktok.com/@yourname or @yourname", handleUrl: (h) => `https://tiktok.com/@${h}` },
   { key: "youtube", label: "YouTube", icon: "▶️", placeholder: "youtube.com/@yourname or @yourname", handleUrl: (h) => `https://youtube.com/@${h}` },
   { key: "soundcloud", label: "SoundCloud", icon: "☁️", placeholder: "soundcloud.com/yourname or yourname", handleUrl: (h) => `https://soundcloud.com/${h}` },

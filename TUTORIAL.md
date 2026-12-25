@@ -22,6 +22,7 @@ Tester link: https://tap-in-frontend.onrender.com/tester.html?ref=DOLO45
 2. Search a username in the search box (top bar search jumps here too).
 3. Send a friend request. The red badge on **Friends** = requests waiting for you.
 4. **ONLINE NOW** shows who's on Tap In right now.
+5. Link Snapchat/X (and Instagram, Facebook, TikTok) on your **Profile** — the Social tabs there sync that one saved link to Find Members and your member page, and let you invite friends from Instagram/Facebook/Snapchat/X/TikTok. On **Friends → Add Friends — from your other socials**, paste a friend's social handle to find them on Tap In and send a real friend request.
 
 ## 4. Post to the feed
 1. Tap **Browse** for the feed.

@@ -278,6 +278,11 @@ registerAiSync(app, { requireAuth, requireAdmin, requireDb });
 const { registerTesterVisits } = require("./testerVisits");
 registerTesterVisits(app, { requireAuth, requireAdmin, requireDb, mongoose });
 
+// Social Tabs: GET /social/me + find-friends-by-social-handle
+// (see backend/socialTabs.js). Sending a request reuses POST /friends/request.
+const { registerSocialTabs } = require("./socialTabs");
+registerSocialTabs(app, { requireAuth, requireDb, User });
+
 const { DOLO45_AVATAR_DATA_URI } = require("./dolo45Avatar");
 const DOLO45_AVATAR_URL = DOLO45_AVATAR_DATA_URI;
 function dolo45Avatar(u) {
@@ -292,7 +297,7 @@ function dolo45Avatar(u) {
 // or a full http(s) URL. Anything else (javascript:, data:, spaces,
 // over 200 chars) is rejected, never stored. Only the six keys are
 // ever kept — anything else in the body is dropped.
-const SOCIAL_PLATFORMS = ["instagram", "facebook", "tiktok", "youtube", "soundcloud", "bandlab", "discord"];
+const SOCIAL_PLATFORMS = ["instagram", "facebook", "snapchat", "x", "tiktok", "youtube", "soundcloud", "bandlab", "discord"];
 function cleanSocialLinks(input) {
   const out = {};
   for (const key of SOCIAL_PLATFORMS) out[key] = "";
