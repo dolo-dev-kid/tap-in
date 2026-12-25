@@ -277,6 +277,10 @@ registerAiSync(app, { requireAuth, requireAdmin, requireDb });
 // (see backend/testerVisits.js). Wesley sends /tester.html?ref=NAME.
 const { registerTesterVisits } = require("./testerVisits");
 registerTesterVisits(app, { requireAuth, requireAdmin, requireDb, mongoose });
+// Proprietary analytics (25 Dec 2026 rollout): /api/track +
+// /api/admin/analytics, see backend/analytics.js.
+const { registerAnalytics } = require("./analytics");
+registerAnalytics(app, { requireAuth, requireAdmin, requireDb, mongoose });
 
 // Social Tabs: GET /social/me + find-friends-by-social-handle
 // (see backend/socialTabs.js). Sending a request reuses POST /friends/request.
