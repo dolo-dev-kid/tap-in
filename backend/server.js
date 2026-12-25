@@ -33,7 +33,7 @@ const FRONTEND_URL = process.env.FRONTEND_URL || "http://localhost:5173";
 // CORS: only Tap In's own origins, never a wildcard. The live frontend
 // is https://tap-in-cakt.onrender.com; local dev is :5173; the Play
 // app talks over capacitor://localhost.
-const ALLOWED_ORIGINS = [FRONTEND_URL, "http://localhost:5173", "capacitor://localhost", "https://tap-in-cakt.onrender.com", "https://tap-in-frontend.onrender.com", "https://bangas-only.onrender.com", "https://dolo45-merch.onrender.com", "https://book-dolo45.onrender.com", "https://dolo-hero.onrender.com", "https://dolo-bio.onrender.com", "https://dolo-search.onrender.com", "https://dolo-weather.onrender.com", "https://dolo-news.onrender.com", "https://dolo-radio.onrender.com", "https://dolo-chat.onrender.com", "https://dolo-maps.onrender.com", "https://dolo-notes.onrender.com", "https://dolo-calendar.onrender.com", "https://dolo-money.onrender.com", "https://dolo-fitness.onrender.com", "https://dolo-files.onrender.com"];
+const ALLOWED_ORIGINS = [FRONTEND_URL, "http://localhost:5173", "capacitor://localhost", "https://tap-in-cakt.onrender.com", "https://tap-in-frontend.onrender.com", "https://bangas-only.onrender.com", "https://legendary-legacy-merch.onrender.com", "https://book-dolo45.onrender.com", "https://dolo-hero.onrender.com", "https://dolo-bio.onrender.com", "https://dolo-search.onrender.com", "https://dolo-weather.onrender.com", "https://dolo-news.onrender.com", "https://dolo-radio.onrender.com", "https://dolo-chat.onrender.com", "https://dolo-maps.onrender.com", "https://dolo-notes.onrender.com", "https://dolo-calendar.onrender.com", "https://dolo-money.onrender.com", "https://dolo-fitness.onrender.com", "https://dolo-files.onrender.com"];
 app.use(cors({ origin: ALLOWED_ORIGINS, credentials: true }));
 app.use(express.json());
 
@@ -204,7 +204,7 @@ async function requireAuth(req, res, next) {
 }
 
 // Trifecta full sync: Tap In is the identity provider for Bangas-Only
-// and Dolo45 Merch (see backend/trifecta.js).
+// and the Legendary Legacy Merch store (see backend/trifecta.js).
 const { registerTrifecta } = require("./trifecta");
 registerTrifecta(app, { requireAuth, requireDb });
 

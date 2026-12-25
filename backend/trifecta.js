@@ -1,6 +1,6 @@
 // Trifecta full sync — Tap In side (Wesley, 25 Nov 2026).
 // Tap In becomes the identity provider: one Tap In login works on
-// Bangas-Only and Dolo45 Merch.
+// Bangas-Only and the Legendary Legacy Merch store.
 //
 // Endpoints (shared contract — do NOT rename or reshape):
 //   GET  /api/auth/me          Bearer JWT -> 200 {"username": ...} or 401
@@ -24,7 +24,7 @@ const DawProject = require("./models/DawProject");
 // The ONLY origins the trifecta CORS rules ever allow. No wildcard.
 const TRIFECTA_ORIGINS = [
   "https://bangas-only.onrender.com",
-  "https://dolo45-merch.onrender.com"
+  "https://legendary-legacy-merch.onrender.com"
 ];
 
 function parseUpdatedAt(raw) {
