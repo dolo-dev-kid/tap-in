@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import axiosInstance from "../api/axios";
-import MyMerch from "./MyMerch";
+import MerchStore from "./MerchStore";
 import WelcomeFeed from "./WelcomeFeed";
 import Feed from "./Feed";
 import NewMembers from "./NewMembers";
@@ -74,7 +74,7 @@ export default function Landing({ authUser = null, onNavigate = null }) {
         </div>
       )}
 
-      <MyMerch />
+      <MerchStore />
 
       <WelcomeFeed />
 

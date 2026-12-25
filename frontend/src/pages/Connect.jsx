@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 
 // Trifecta authorize page (Wesley, 25 Nov 2026; whitelist expanded 9 Dec 2026) —
 // Tap In is the identity provider, so one Tap In login works on Bangas-Only,
-// Dolo45 Merch, and the other Dolo45 apps whitelisted in TRIFECTA_APPS below.
+// the Legendary Legacy Merch store, and the other Dolo45 apps whitelisted
+// in TRIFECTA_APPS below.
 //
 // URL: https://tap-in-cakt.onrender.com/connect?app=<app key>&redirect_uri=<exact app URL>
 // (also works as #/connect?app=...&redirect_uri=... inside the app.)
@@ -26,7 +27,7 @@ export const CONNECT_MARKER = "tap-in-connect-authorize";
 
 export const TRIFECTA_APPS = {
   "bangas-only": { displayName: "Bangas-Only", redirectUri: "https://bangas-only.onrender.com" },
-  merch: { displayName: "Dolo45 Merch", redirectUri: "https://dolo45-merch.onrender.com" },
+  merch: { displayName: "Legendary Legacy Merch", redirectUri: "https://legendary-legacy-merch.onrender.com" },
   "book-dolo45": { displayName: "Book Dolo45", redirectUri: "https://book-dolo45.onrender.com" },
   "dolo-hero": { displayName: "Dolo45 Hero", redirectUri: "https://dolo-hero.onrender.com" },
   "dolo-bio": { displayName: "Dolo Bio", redirectUri: "https://dolo-bio.onrender.com" },

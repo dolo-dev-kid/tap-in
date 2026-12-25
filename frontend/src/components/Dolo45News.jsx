@@ -38,9 +38,9 @@ const WORKS = [
   },
   {
     emoji: "👕",
-    title: "Dolo45 Merch — Legendary Legacy",
-    blurb: "The merch store — R.N.O, R.S.O, 4BUJU, Kings Life, KCR, it's mymy and the rest of the Legendary Legacy brands.",
-    link: "https://dolo45-merch.onrender.com",
+    title: "Legendary Legacy — Official Merch Store",
+    blurb: "The one official merch store — RNO, FSO, the Gunzz Look, the Destiny FSO set, Kari's chains and the rest of the Legendary Legacy lines. Your Tap In login works there too.",
+    link: "https://legendary-legacy-merch.onrender.com/?ref=DOLO45",
     linkLabel: "Shop the merch →",
   },
   {

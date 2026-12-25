@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import axiosInstance from "../api/axios";
 import { uploadFile, mediaUrl } from "../api/upload";
-import MyMerch from "./MyMerch";
+import MerchStore from "./MerchStore";
 import ReferralBox from "./ReferralBox";
 import ShareTapIn from "./ShareTapIn";
 import SocialLinksRow, { SOCIAL_PLATFORMS } from "./SocialLinks";
@@ -456,7 +456,7 @@ export default function Profile({ onNavigate }) {
 
       {userId && <ShareTapIn code={referralCode} />}
 
-      {isDolo45 && <MyMerch />}
+      {isDolo45 && <MerchStore />}
     </div>
   );
 }
