@@ -200,6 +200,13 @@ export default function Landing({ authUser = null, onNavigate = null }) {
       <p style={{ marginTop: 40, color: "#888", fontSize: 13 }}>
         RSO • RNO • Double G Global Gangsters — 🕊️ RIP Booju
       </p>
+
+      <p style={{ marginTop: 16, fontSize: 15 }}>
+        Need help?{" "}
+        <a href="/support.html" style={{ color: "#00eaff", fontWeight: "bold" }}>
+          Visit Tap In Support →
+        </a>
+      </p>
     </div>
   );
 }
