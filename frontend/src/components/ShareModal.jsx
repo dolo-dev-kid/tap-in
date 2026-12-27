@@ -12,7 +12,7 @@ import { recordWelcomeShare } from "../api/welcomeShare";
 // options — never a fake/broken link.
 // The QR code encodes your invite link (or the plain app link when
 // you're logged out / have no referral code yet) — scan it to join.
-const APP_URL = "https://tap-in-cakt.onrender.com";
+const APP_URL = "https://tap-in-frontend.onrender.com";
 const SHARE_TEXT = "Join me on Tap In — Dolo45's members-only app";
 const SHARE_SUBJECT = "Join me on Tap In";
 
