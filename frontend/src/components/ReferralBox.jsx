@@ -11,7 +11,7 @@ export function referralLinkFor(code) {
   const origin =
     typeof window !== "undefined" && window.location.origin
       ? window.location.origin
-      : "https://tap-in-cakt.onrender.com";
+      : "https://tap-in-frontend.onrender.com";
   return `${origin}/?ref=${encodeURIComponent(code)}`;
 }
 
