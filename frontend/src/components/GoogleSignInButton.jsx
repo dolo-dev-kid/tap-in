@@ -13,7 +13,7 @@ import axiosInstance from "../api/axios";
 // backend (GET /auth/google/config) whether Google sign-in is set up.
 // Until Wesley creates a Google Cloud OAuth client ID (Web
 // application, authorized JavaScript origin
-// https://tap-in-cakt.onrender.com) and sets GOOGLE_CLIENT_ID on the
+// https://tap-in-frontend.onrender.com) and sets GOOGLE_CLIENT_ID on the
 // backend, the button shows the backend's clean "not set up yet"
 // error and password login/signup keep working exactly as before.
 // If Google's script fails to load (offline/blocked), the button
