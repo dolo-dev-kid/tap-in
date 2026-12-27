@@ -7,7 +7,7 @@ import Connect from "../pages/Connect";
 import Admin from "../pages/Admin";
 
 export default function AppRouter() {
-  // Plain-path /connect (https://tap-in-cakt.onrender.com/connect?app=...):
+  // Plain-path /connect (https://tap-in-frontend.onrender.com/connect?app=...):
   // the Render rewrite serves index.html for it, but there is no hash
   // for the HashRouter to read — so render the authorize page directly
   // instead of the dashboard. The hash form (#/connect?...) goes
