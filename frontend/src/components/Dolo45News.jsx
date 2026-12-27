@@ -12,14 +12,14 @@ const WORKS = [
     emoji: "📱",
     title: "Tap In",
     blurb: "Dolo45's members-only app — peer-to-peer calling, video chat, live streaming, group chat. Sign up while it's free and you get free for life.",
-    link: "https://tap-in-cakt.onrender.com/?ref=DOLO45-KFD7",
+    link: "https://tap-in-frontend.onrender.com/?ref=DOLO45-KFD7",
     linkLabel: "Join Tap In →",
   },
   {
     emoji: "💈",
     title: "412 Shape Ups",
     blurb: "Book a cut with Karlos (Los) — haircut, shape up, kids, design, dye. Open slots only, book right on the site.",
-    link: "https://four12-shape-ups.onrender.com",
+    link: "https://four12-shape-ups-foxx.onrender.com",
     linkLabel: "Book a cut →",
   },
   {
