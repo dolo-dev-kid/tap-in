@@ -13,7 +13,7 @@ import axiosInstance from "../api/axios";
 // The App ID is NOT baked into the frontend: the button asks the
 // backend (GET /auth/facebook/config) whether Facebook sign-in is
 // set up. Until Wesley creates a Facebook App (Facebook Login
-// product, authorized origin https://tap-in-cakt.onrender.com) and
+// product, authorized origin https://tap-in-frontend.onrender.com) and
 // sets FACEBOOK_APP_ID + FACEBOOK_APP_SECRET on the backend, the
 // button shows the backend's clean "not set up yet" error and
 // password login/signup keep working exactly as before. If
