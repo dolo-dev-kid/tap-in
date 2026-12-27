@@ -31,9 +31,9 @@ const server = http.createServer(app);
 
 const FRONTEND_URL = process.env.FRONTEND_URL || "http://localhost:5173";
 // CORS: only Tap In's own origins, never a wildcard. The live frontend
-// is https://tap-in-cakt.onrender.com; local dev is :5173; the Play
+// is https://tap-in-frontend.onrender.com; local dev is :5173; the Play
 // app talks over capacitor://localhost.
-const ALLOWED_ORIGINS = [FRONTEND_URL, "http://localhost:5173", "capacitor://localhost", "https://tap-in-cakt.onrender.com", "https://tap-in-frontend.onrender.com", "https://bangas-only.onrender.com", "https://legendary-legacy-merch.onrender.com", "https://book-dolo45.onrender.com", "https://dolo-hero.onrender.com", "https://dolo-bio.onrender.com", "https://dolo-search.onrender.com", "https://dolo-weather.onrender.com", "https://dolo-news.onrender.com", "https://dolo-radio.onrender.com", "https://dolo-chat.onrender.com", "https://dolo-maps.onrender.com", "https://dolo-notes.onrender.com", "https://dolo-calendar.onrender.com", "https://dolo-money.onrender.com", "https://dolo-fitness.onrender.com", "https://dolo-files.onrender.com"];
+const ALLOWED_ORIGINS = [FRONTEND_URL, "http://localhost:5173", "capacitor://localhost", "https://tap-in-cakt.onrender.com", "https://tap-in-frontend.onrender.com", "https://bangas-only-l4pk.onrender.com", "https://legendary-legacy-merch.onrender.com", "https://book-dolo45.onrender.com", "https://dolo-hero.onrender.com", "https://dolo-bio-nxsv.onrender.com", "https://dolo-search.onrender.com", "https://dolo-weather.onrender.com", "https://dolo-news.onrender.com", "https://dolo-radio.onrender.com", "https://dolo-chat.onrender.com", "https://dolo-maps.onrender.com", "https://dolo-notes.onrender.com", "https://dolo-calendar.onrender.com", "https://dolo-money.onrender.com", "https://dolo-fitness.onrender.com", "https://dolo-files.onrender.com"];
 app.use(cors({ origin: ALLOWED_ORIGINS, credentials: true }));
 app.use(express.json());
 
@@ -144,7 +144,7 @@ async function ownerPowerUsers() {
 // GOOGLE_CLIENT_ID env var (Render backend env). It is NOT invented
 // anywhere: until Wesley creates a Google Cloud OAuth client ID (Web
 // application, authorized JavaScript origin
-// https://tap-in-cakt.onrender.com) and sets it, Google sign-in fails
+// https://tap-in-frontend.onrender.com) and sets it, Google sign-in fails
 // closed with a clear "not configured" error and password login is
 // completely unaffected.
 const GOOGLE_CLIENT_ID = (process.env.GOOGLE_CLIENT_ID || "").trim();
@@ -164,7 +164,7 @@ function getGoogleClient() {
 // never sent to the frontend). The access token itself is NEVER
 // stored — only the verified Facebook user id (facebookId on the
 // account). Until Wesley creates a Facebook App (Login product,
-// authorized origin https://tap-in-cakt.onrender.com) and sets both
+// authorized origin https://tap-in-frontend.onrender.com) and sets both
 // env vars, Facebook sign-in fails closed with a clear "not set up
 // yet" error and password login/signup are completely unaffected.
 // The app access token (appId|appSecret) is only used server-side to
@@ -2369,7 +2369,7 @@ app.delete("/posts/:id/comments/:commentId", requireDb, requireAuth, async (req,
 app.post("/share/welcome", requireDb, requireAuth, async (req, res) => {
   try {
     const link = typeof req.body?.link === "string" ? req.body.link.trim() : "";
-    const TAP_IN_ORIGIN = "https://tap-in-cakt.onrender.com";
+    const TAP_IN_ORIGIN = "https://tap-in-frontend.onrender.com";
     if (!link.startsWith(TAP_IN_ORIGIN)) {
       return res.status(400).json({ error: "Link must be a Tap In link" });
     }
