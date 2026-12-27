@@ -23,7 +23,7 @@ const DawProject = require("./models/DawProject");
 
 // The ONLY origins the trifecta CORS rules ever allow. No wildcard.
 const TRIFECTA_ORIGINS = [
-  "https://bangas-only.onrender.com",
+  "https://bangas-only-l4pk.onrender.com",
   "https://legendary-legacy-merch.onrender.com"
 ];
 
