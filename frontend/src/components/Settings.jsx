@@ -6,6 +6,31 @@ import axiosInstance from "../api/axios";
 export default function Settings() {
   const [health, setHealth] = useState(null);
   const [healthError, setHealthError] = useState("");
+  // Blocked members (Amazon moderation, 30 Dec 2026): my block
+  // list with unblock, backed by GET/DELETE /blocks.
+  const [blocked, setBlocked] = useState([]);
+  const [blockNote, setBlockNote] = useState("");
+
+  const authHeaders = () => ({
+    Authorization: `Bearer ${localStorage.getItem("token") || ""}`
+  });
+
+  const loadBlocked = async () => {
+    try {
+      const res = await axiosInstance.get("/blocks", { headers: authHeaders() });
+      setBlocked(res.data?.blocked || []);
+    } catch (err) { /* block list is secondary */ }
+  };
+
+  const unblock = async (member) => {
+    try {
+      await axiosInstance.delete(`/blocks/${member.id}`, { headers: authHeaders() });
+      setBlocked(blocked.filter((b) => String(b.id) !== String(member.id)));
+      setBlockNote(`Unblocked ${member.username}.`);
+    } catch (err) {
+      setBlockNote(err.response?.data?.error || "Could not unblock that member.");
+    }
+  };
 
   const username =
     typeof localStorage !== "undefined"
@@ -13,6 +38,7 @@ export default function Settings() {
       : null;
 
   useEffect(() => {
+    if (username) loadBlocked();
     axiosInstance
       .get("/health")
       .then((res) => setHealth(res.data))
@@ -59,6 +85,40 @@ export default function Settings() {
           </>
         )}
       </div>
+
+      {username && (
+        <div style={{ marginTop: 20, background: "#1e1f22", padding: 20, borderRadius: 12 }}>
+          <h2>Blocked members</h2>
+          <p style={{ marginTop: 10, color: "#aaa", fontSize: 14 }}>
+            Blocked members' posts don't show in your feed, and they
+            can't message you. Unblock anyone here anytime.
+          </p>
+          {blocked.length === 0 ? (
+            <p style={{ marginTop: 12, color: "#aaa" }}>You haven't blocked anyone.</p>
+          ) : (
+            blocked.map((member) => (
+              <div
+                key={member.id}
+                style={{
+                  marginTop: 12, display: "flex", alignItems: "center",
+                  justifyContent: "space-between", gap: 12, flexWrap: "wrap"
+                }}
+              >
+                <strong>{member.username}</strong>
+                <button
+                  onClick={() => unblock(member)}
+                  style={{ ...btn, marginTop: 0, padding: "8px 16px" }}
+                >
+                  Unblock
+                </button>
+              </div>
+            ))
+          )}
+          {blockNote && (
+            <p style={{ marginTop: 12, color: "#ffce54", fontSize: 14 }}>{blockNote}</p>
+          )}
+        </div>
+      )}
 
       <div style={{ marginTop: 20, background: "#1e1f22", padding: 20, borderRadius: 12 }}>
         <h2>Connection</h2>

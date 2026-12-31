@@ -1,4 +1,6 @@
-// AI Sync — Amber + Christina inside Tap In (private, gated).
+// AI Sync — Amber + Christina member agents + Destiny run-it
+// sync inside Tap In (private, gated). Destiny's own endpoints
+// live in destinyAgent.js; this file only names her URL.
 // Member AI agent: $1.99/month in-app purchase, ONE agent included.
 // No public access: member chat needs login + active entitlement;
 // agent-to-agent sync needs SERVICE_TOKEN or SYNC_ADMIN_PIN/ADMIN_PIN.
@@ -11,7 +13,8 @@ const PRICING = { priceCents: PRICE_CENTS, price: "$1.99", interval: "month", ag
 function agentUrls(env = process.env) {
   return {
     amber: (env.AMBER_SYNC_URL || "https://amber-upzm.onrender.com").replace(/\/$/, ""),
-    christina: (env.CHRISTINA_SYNC_URL || "").replace(/\/$/, "")
+    christina: (env.CHRISTINA_SYNC_URL || "").replace(/\/$/, ""),
+    destiny: (env.DESTINY_SYNC_URL || "").replace(/\/$/, "")
   };
 }
 function isEntitled(user, now = new Date()) {
@@ -84,7 +87,7 @@ function registerAiSync(app, { requireAuth, requireAdmin, requireDb }) {
   // Private Amber <-> Christina sync (agent-to-agent, never public).
   app.get("/api/ai-sync/status", serviceGate, (req, res) => {
     const u = agentUrls();
-    res.json({ ok: true, amberConfigured: Boolean(u.amber), christinaConfigured: Boolean(u.christina), tokenConfigured: Boolean(process.env.SERVICE_TOKEN), pricing: PRICING });
+    res.json({ ok: true, amberConfigured: Boolean(u.amber), christinaConfigured: Boolean(u.christina), destinyConfigured: Boolean(u.destiny), tokenConfigured: Boolean(process.env.SERVICE_TOKEN), pricing: PRICING });
   });
   app.post("/api/ai-sync/chat", requireDb, serviceGate, async (req, res) => {
     const from = String(req.body?.from || "").slice(0, 40), to = String(req.body?.to || "").slice(0, 40);

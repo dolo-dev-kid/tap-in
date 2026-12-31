@@ -24,6 +24,12 @@ export default function AdminPanel() {
   // admin, and this box is never rendered for them.
   const [approvedCode, setApprovedCode] = useState(null);
   const [uploads, setUploads] = useState([]);
+  // Moderation queues (Amazon, 30 Dec 2026): member reports and
+  // word-filter held content. All admins work these — they are
+  // about public posts/members, not private chats.
+  const [reports, setReports] = useState([]);
+  const [heldPosts, setHeldPosts] = useState([]);
+  const [heldComments, setHeldComments] = useState([]);
   const [flags, setFlags] = useState([]);
   const [chatRooms, setChatRooms] = useState([]);
   const [viewingRoom, setViewingRoom] = useState(null);
@@ -192,8 +198,97 @@ export default function AdminPanel() {
     }
   };
 
+  const loadReports = async () => {
+    try {
+      const res = await axiosInstance.get("/admin/reports", { headers: authHeaders() });
+      setReports(res.data.reports || []);
+    } catch (err) { /* reports queue is secondary */ }
+  };
+
+  const loadHeld = async () => {
+    try {
+      const res = await axiosInstance.get("/admin/held", { headers: authHeaders() });
+      setHeldPosts(res.data.heldPosts || []);
+      setHeldComments(res.data.heldComments || []);
+    } catch (err) { /* held queue is secondary */ }
+  };
+
+  const resolveReport = async (report, status, actionTaken) => {
+    try {
+      await axiosInstance.patch(
+        `/admin/reports/${report.id}`,
+        { status, actionTaken },
+        { headers: authHeaders() }
+      );
+      loadReports();
+    } catch (err) {
+      setError(err.response?.data?.error || "Could not update that report");
+    }
+  };
+
+  // Remove the reported content through the existing delete
+  // endpoints, then mark the report actioned.
+  const removeReported = async (report) => {
+    if (!window.confirm(`Remove this ${report.targetType} by ${report.targetUsername}?`)) return;
+    try {
+      if (report.targetType === "post") {
+        await axiosInstance.delete(`/posts/${report.targetId}`, { headers: authHeaders() });
+      } else if (report.targetType === "comment") {
+        await axiosInstance.delete(
+          `/posts/${report.postId}/comments/${report.targetId}`,
+          { headers: authHeaders() }
+        );
+      }
+      await resolveReport(report, "actioned", `Removed ${report.targetType}`);
+    } catch (err) {
+      setError(err.response?.data?.error || "Could not remove that content");
+    }
+  };
+
+  const banReported = async (report) => {
+    if (!report.targetUserId) return;
+    if (!window.confirm(`Ban ${report.targetUsername}? They will not be able to log in.`)) return;
+    try {
+      await axiosInstance.post(
+        `/admin/users/${report.targetUserId}/ban`,
+        { banned: true },
+        { headers: authHeaders() }
+      );
+      await resolveReport(report, "actioned", `Banned ${report.targetUsername}`);
+      loadUsers();
+    } catch (err) {
+      setError(err.response?.data?.error || "Could not ban that member");
+    }
+  };
+
+  const decideHeldPost = async (post, action) => {
+    if (action === "remove" && !window.confirm(`Delete held post by ${post.username}?`)) return;
+    try {
+      await axiosInstance.post(`/admin/held/posts/${post.id}/${action}`, {}, { headers: authHeaders() });
+      loadHeld();
+    } catch (err) {
+      setError(err.response?.data?.error || "Could not decide that held post");
+    }
+  };
+
+  const decideHeldComment = async (comment, action) => {
+    if (action === "remove" && !window.confirm(`Delete held comment by ${comment.username}?`)) return;
+    try {
+      await axiosInstance.post(
+        `/admin/held/posts/${comment.postId}/comments/${comment.id}/${action}`,
+        {},
+        { headers: authHeaders() }
+      );
+      loadHeld();
+    } catch (err) {
+      setError(err.response?.data?.error || "Could not decide that held comment");
+    }
+  };
+
   useEffect(() => {
     loadUsers();
+    loadReports();
+    loadHeld();
     loadStats();
     loadTesterVisits();
     loadUploads();
@@ -587,6 +682,131 @@ export default function AdminPanel() {
           </p>
         </div>
       )}
+
+      <h2 style={{ marginTop: 40 }}>🚩 Member reports</h2>
+      <p style={{ marginTop: 10, color: "#aaa", fontSize: 14 }}>
+        Posts, comments, and members your members reported. A report
+        deletes nothing by itself — you look, then dismiss it, remove
+        the content, or ban the account.
+      </p>
+      {reports.length === 0 ? (
+        <p style={{ marginTop: 16, color: "#aaa" }}>No reports — nothing to review right now.</p>
+      ) : (
+        <div style={{ marginTop: 16, display: "flex", flexDirection: "column", gap: 12 }}>
+          {reports.map((r) => (
+            <div
+              key={r.id}
+              style={{
+                background: r.status === "pending" ? "#3a1a1a" : "#1e1f22",
+                padding: 16,
+                borderRadius: 12,
+                opacity: r.status === "pending" ? 1 : 0.7
+              }}
+            >
+              <div style={{ fontWeight: "bold", fontSize: 15 }}>
+                {r.targetType} by {r.targetUsername} · {r.reason}
+                <span style={{ color: "#aaa", fontWeight: "normal" }}> · {r.status}</span>
+                {r.reviewedBy && (
+                  <span style={{ color: "#7CFC9A", fontWeight: "normal" }}> · by {r.reviewedBy}</span>
+                )}
+              </div>
+              {r.snapshotText && (
+                <div style={{ color: "#fff", fontSize: 14, marginTop: 6 }}>"{r.snapshotText}"</div>
+              )}
+              {r.details && (
+                <div style={{ color: "#d3d3d8", fontSize: 13, marginTop: 4 }}>{r.details}</div>
+              )}
+              <div style={{ color: "#aaa", fontSize: 13, marginTop: 6 }}>
+                reported by <strong style={{ color: "#fff" }}>{r.reporterUsername}</strong>
+                {" · "}{r.createdAt ? new Date(r.createdAt).toLocaleString() : "—"}
+                {r.actionTaken ? ` · ${r.actionTaken}` : ""}
+              </div>
+              {r.status === "pending" && (
+                <div style={{ display: "flex", gap: 8, marginTop: 10, flexWrap: "wrap" }}>
+                  {r.targetType !== "user" && (
+                    <button onClick={() => removeReported(r)} style={{ ...btn, background: "#b3261e", color: "white", borderColor: "#b3261e" }}>
+                      Remove {r.targetType}
+                    </button>
+                  )}
+                  {r.targetUserId && (
+                    <button onClick={() => banReported(r)} style={{ ...btn, background: "#b3261e", color: "white", borderColor: "#b3261e" }}>
+                      Ban {r.targetUsername}
+                    </button>
+                  )}
+                  <button onClick={() => resolveReport(r, "reviewed", "Reviewed, no action")} style={btn}>
+                    Mark reviewed
+                  </button>
+                  <button onClick={() => resolveReport(r, "dismissed", "Dismissed")} style={btn}>
+                    Dismiss
+                  </button>
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+      <button onClick={loadReports} style={{ ...btn, marginTop: 16 }}>
+        Refresh reports
+      </button>
+
+      <h2 style={{ marginTop: 40 }}>⏳ Held for review — word filter</h2>
+      <p style={{ marginTop: 10, color: "#aaa", fontSize: 14 }}>
+        Posts and comments the filter held before publishing. Only the
+        author and admins can see them. Approve to publish, remove to
+        delete.
+      </p>
+      {heldPosts.length === 0 && heldComments.length === 0 ? (
+        <p style={{ marginTop: 16, color: "#aaa" }}>Nothing held right now.</p>
+      ) : (
+        <div style={{ marginTop: 16, display: "flex", flexDirection: "column", gap: 12 }}>
+          {heldPosts.map((post) => (
+            <div key={post.id} style={{ background: "#3a2f00", padding: 16, borderRadius: 12 }}>
+              <div style={{ fontWeight: "bold", fontSize: 15 }}>
+                Post by {post.username}
+                <span style={{ color: "#ffce54", fontWeight: "normal" }}>
+                  {" "}· {(post.heldReasons || []).join(" · ")}
+                </span>
+              </div>
+              {post.text && <div style={{ color: "#fff", fontSize: 14, marginTop: 6 }}>"{post.text}"</div>}
+              {post.hasMedia && (
+                <div style={{ color: "#aaa", fontSize: 13, marginTop: 4 }}>Has attached media</div>
+              )}
+              <div style={{ color: "#aaa", fontSize: 13, marginTop: 6 }}>
+                {post.createdAt ? new Date(post.createdAt).toLocaleString() : "—"}
+              </div>
+              <div style={{ display: "flex", gap: 8, marginTop: 10, flexWrap: "wrap" }}>
+                <button onClick={() => decideHeldPost(post, "approve")} style={btn}>Approve — publish</button>
+                <button onClick={() => decideHeldPost(post, "remove")} style={{ ...btn, background: "#b3261e", color: "white", borderColor: "#b3261e" }}>
+                  Remove post
+                </button>
+              </div>
+            </div>
+          ))}
+          {heldComments.map((comment) => (
+            <div key={comment.id} style={{ background: "#3a2f00", padding: 16, borderRadius: 12 }}>
+              <div style={{ fontWeight: "bold", fontSize: 15 }}>
+                Comment by {comment.username}
+                <span style={{ color: "#ffce54", fontWeight: "normal" }}>
+                  {" "}· {(comment.heldReasons || []).join(" · ")}
+                </span>
+              </div>
+              <div style={{ color: "#fff", fontSize: 14, marginTop: 6 }}>"{comment.text}"</div>
+              <div style={{ color: "#aaa", fontSize: 13, marginTop: 6 }}>
+                {comment.createdAt ? new Date(comment.createdAt).toLocaleString() : "—"}
+              </div>
+              <div style={{ display: "flex", gap: 8, marginTop: 10, flexWrap: "wrap" }}>
+                <button onClick={() => decideHeldComment(comment, "approve")} style={btn}>Approve — publish</button>
+                <button onClick={() => decideHeldComment(comment, "remove")} style={{ ...btn, background: "#b3261e", color: "white", borderColor: "#b3261e" }}>
+                  Remove comment
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+      <button onClick={loadHeld} style={{ ...btn, marginTop: 16 }}>
+        Refresh held queue
+      </button>
 
       <h2 style={{ marginTop: 40 }}>📁 Uploads</h2>
       <p style={{ marginTop: 10, color: "#aaa", fontSize: 14 }}>

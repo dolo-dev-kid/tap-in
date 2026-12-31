@@ -96,6 +96,11 @@ export default function Feed() {
   const [commentDrafts, setCommentDrafts] = useState({});
   const [commentBusy, setCommentBusy] = useState(null);
   const [commentErrors, setCommentErrors] = useState({});
+  // Moderation (Amazon, 30 Dec 2026): report picker + my block list.
+  const [reportTarget, setReportTarget] = useState(null);
+  const [reportReason, setReportReason] = useState("harassment");
+  const [reportBusy, setReportBusy] = useState(false);
+  const [blockedIds, setBlockedIds] = useState([]);
   const loggedIn = Boolean(
     typeof localStorage !== "undefined" && localStorage.getItem("token")
   );
@@ -113,7 +118,7 @@ export default function Feed() {
 
   const loadPosts = async () => {
     try {
-      const res = await axiosInstance.get("/posts");
+      const res = await axiosInstance.get("/posts", { headers: authHeaders() });
       setPosts(res.data?.posts || []);
     } catch (err) {
       setNote(
@@ -145,11 +150,59 @@ export default function Feed() {
     } catch (err) { /* sidebar is a bonus — the timeline still loads */ }
   };
 
+  const loadBlocks = async () => {
+    try {
+      const res = await axiosInstance.get("/blocks", { headers: authHeaders() });
+      setBlockedIds((res.data?.blocked || []).map((b) => String(b.id)));
+    } catch (err) { /* block list is a bonus — backend still enforces */ }
+  };
+
+  // Report a post/comment to the admins (Amazon moderation). The
+  // backend snapshots the content into the admin queue; nothing is
+  // auto-deleted.
+  const submitReport = async () => {
+    if (!reportTarget) return;
+    setReportBusy(true);
+    try {
+      await axiosInstance.post(
+        "/reports",
+        {
+          targetType: reportTarget.type,
+          targetId: reportTarget.id,
+          postId: reportTarget.postId || undefined,
+          reason: reportReason
+        },
+        { headers: authHeaders() }
+      );
+      setNote("Thanks — your report was sent to the admins for review.");
+      setReportTarget(null);
+    } catch (err) {
+      setNote(err.response?.data?.error || "Could not send that report — please try again.");
+    } finally {
+      setReportBusy(false);
+    }
+  };
+
+  // Block a member: their posts/comments leave my feed and DMs
+  // between us are refused both ways (backend-enforced).
+  const blockUser = async (userId, username) => {
+    if (!window.confirm(`Block ${username}? Their posts will disappear from your feed and they won't be able to message you.`)) return;
+    try {
+      await axiosInstance.post(`/blocks/${userId}`, {}, { headers: authHeaders() });
+      setBlockedIds([...blockedIds, String(userId)]);
+      setPosts(posts.filter((p) => String(p.userId) !== String(userId)));
+      setNote(`Blocked ${username}. You can unblock them anytime in Settings.`);
+    } catch (err) {
+      setNote(err.response?.data?.error || "Could not block that member.");
+    }
+  };
+
   useEffect(() => {
     loadPosts();
     if (loggedIn) {
       loadMyProfile();
       loadTop8();
+      loadBlocks();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -183,7 +236,7 @@ export default function Feed() {
       setDraft("");
       setAttachFile(null);
       setAttachPreview("");
-      setNote("");
+      setNote(res.data?.held ? "Your post is pending review before it appears in the feed." : "");
     } catch (err) {
       setNote(
         err.response?.data?.error || err.message || "Could not post — please try again."
@@ -230,7 +283,12 @@ export default function Feed() {
           )
         );
         setCommentDrafts({ ...commentDrafts, [postId]: "" });
-        setCommentErrors({ ...commentErrors, [postId]: "" });
+        setCommentErrors({
+          ...commentErrors,
+          [postId]: res.data?.held
+            ? "Your comment is pending review before it appears."
+            : ""
+        });
       }
     } catch (err) {
       setCommentErrors({
@@ -512,6 +570,24 @@ export default function Feed() {
                       </span>
                     )}
                   </div>
+                  {loggedIn && myUsername && p.username !== myUsername && (
+                    <span style={{ marginLeft: "auto", display: "flex", gap: 12 }}>
+                      <button
+                        onClick={() => setReportTarget({ type: "post", id: p.id, username: p.username })}
+                        style={{ background: "none", border: "none", color: "#aaa", cursor: "pointer", fontSize: 13 }}
+                      >
+                        Report
+                      </button>
+                      {!blockedIds.includes(String(p.userId)) && (
+                        <button
+                          onClick={() => blockUser(p.userId, p.username)}
+                          style={{ background: "none", border: "none", color: "#aaa", cursor: "pointer", fontSize: 13 }}
+                        >
+                          Block
+                        </button>
+                      )}
+                    </span>
+                  )}
                   {(isAdmin || (myUsername && p.username === myUsername)) && (
                     <button
                       onClick={() => removePost(p.id)}
@@ -528,6 +604,11 @@ export default function Feed() {
                     </button>
                   )}
                 </div>
+                {p.status === "held" && (
+                  <p style={{ marginTop: 8, color: "#ffce54", fontSize: 13 }}>
+                    ⏳ Pending review — only you and the admins can see this post right now.
+                  </p>
+                )}
                 {p.text && <p style={{ marginTop: 10 }}>{p.text}</p>}
                 <MediaView media={p.media} />
 
@@ -542,6 +623,21 @@ export default function Feed() {
                             <span style={{ color: "#aaa", fontSize: 12 }}>
                               {new Date(c.createdAt).toLocaleString()}
                             </span>
+                          )}
+                          {loggedIn && myUsername && c.username !== myUsername && (
+                            <button
+                              onClick={() => setReportTarget({ type: "comment", id: c.id, postId: p.id, username: c.username })}
+                              style={{
+                                marginLeft: "auto",
+                                background: "none",
+                                border: "none",
+                                color: "#aaa",
+                                cursor: "pointer",
+                                fontSize: 12
+                              }}
+                            >
+                              Report
+                            </button>
                           )}
                           {loggedIn && canDeleteComment(p, c) && (
                             <button
@@ -559,7 +655,12 @@ export default function Feed() {
                             </button>
                           )}
                         </div>
-                        <div style={{ marginTop: 2, color: "#e8e8ea", wordBreak: "break-word" }}>{c.text}</div>
+                        <div style={{ marginTop: 2, color: "#e8e8ea", wordBreak: "break-word" }}>
+                          {c.text}
+                          {c.status === "held" && (
+                            <span style={{ color: "#ffce54", fontSize: 12 }}> ⏳ pending review</span>
+                          )}
+                        </div>
                       </div>
                     ))}
                   </div>
@@ -613,6 +714,72 @@ export default function Feed() {
           )}
         </div>
       </div>
+
+      {reportTarget && (
+        <div
+          style={{
+            position: "fixed", inset: 0, background: "rgba(0,0,0,0.7)",
+            zIndex: 70, display: "flex", alignItems: "flex-start",
+            justifyContent: "center", padding: 20
+          }}
+          onClick={() => setReportTarget(null)}
+        >
+          <div
+            style={{
+              background: "#1e1f22", border: "1px solid #00eaff", borderRadius: 12,
+              padding: 24, width: "100%", maxWidth: 420, marginTop: 60, color: "white"
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 style={{ marginTop: 0 }}>
+              Report {reportTarget.type} by {reportTarget.username}
+            </h3>
+            <p style={{ color: "#aaa", fontSize: 14 }}>
+              The admins will review it. Reporting doesn't delete anything by itself.
+            </p>
+            <label style={{ display: "block", marginTop: 14, fontSize: 14 }}>
+              Reason
+              <select
+                value={reportReason}
+                onChange={(e) => setReportReason(e.target.value)}
+                style={{
+                  display: "block", width: "100%", marginTop: 6, padding: 10,
+                  borderRadius: 8, border: "none", background: "#2b2d31", color: "white"
+                }}
+              >
+                <option value="harassment">Harassment or bullying</option>
+                <option value="hate">Hate speech</option>
+                <option value="sexual">Sexual content</option>
+                <option value="violence">Violence or threats</option>
+                <option value="spam">Spam or scam</option>
+                <option value="self-harm">Self-harm concern</option>
+                <option value="other">Something else</option>
+              </select>
+            </label>
+            <div style={{ display: "flex", gap: 10, marginTop: 18 }}>
+              <button
+                onClick={submitReport}
+                disabled={reportBusy}
+                style={{
+                  padding: "10px 18px", borderRadius: 8, background: "#00eaff",
+                  border: "none", cursor: "pointer", fontWeight: "bold"
+                }}
+              >
+                {reportBusy ? "Sending…" : "Send report"}
+              </button>
+              <button
+                onClick={() => setReportTarget(null)}
+                style={{
+                  padding: "10px 18px", borderRadius: 8, background: "#2b2d31",
+                  border: "none", color: "white", cursor: "pointer"
+                }}
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {viewingUserId && (
         <MemberProfileView userId={viewingUserId} onClose={() => setViewingUserId(null)} />

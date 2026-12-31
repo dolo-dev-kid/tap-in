@@ -23,6 +23,8 @@ const PushSubscription = require("./models/PushSubscription");
 const NotificationPreference = require("./models/NotificationPreference");
 const { deliverExternal, notificationStatus, defaultPreferences, initVapid } = require("./notifications");
 const { scanChatMessage } = require("./chatFlags");
+const { scanContent } = require("./contentFilter");
+const { registerModeration, viewerFromRequest, postsVisibleTo, blockBetween } = require("./moderation");
 const { sameUsername, findUserByUsername, usernameTaken } = require("./usernameLookup");
 const { welcomeTutorialText } = require("./welcomeTutorial");
 
@@ -71,7 +73,7 @@ if (!MONGODB_URI) {
     .then(() => { dbConnected = true; console.log("✅ MongoDB Connected"); ensureVerifiedSeed(); backfillAutoFriendOwner(); initVapid(); })
     .catch((err) => console.error("❌ MongoDB Error:", err.message));
 }
-mongoose.connection.on("connected", () => { dbConnected = true; ensureVerifiedSeed(); backfillAutoFriendOwner(); initVapid(); });
+mongoose.connection.on("connected", () => { dbConnected = true; ensureVerifiedSeed(); backfillAutoFriendOwner(); initVapid(); destinyAgent.ensureDestinyPresence().catch((err) => console.warn("Destiny presence seed failed (app keeps running):", err.message)); });
 mongoose.connection.on("disconnected", () => { dbConnected = false; });
 
 function requireDb(req, res, next) {
@@ -286,6 +288,17 @@ registerAnalytics(app, { requireAuth, requireAdmin, requireDb, mongoose });
 // (see backend/socialTabs.js). Sending a request reuses POST /friends/request.
 const { registerSocialTabs } = require("./socialTabs");
 registerSocialTabs(app, { requireAuth, requireDb, User });
+
+// Content moderation (Amazon Appstore, 30 Dec 2026): member
+// reports + admin queue, user blocking, held-content queue for
+// the post/comment word filter. See backend/moderation.js.
+registerModeration(app, { requireAuth, requireAdmin, requireDb, User, Post, Upload, deleteUploadAndFile });
+
+// Destiny attached to Tap In (Wesley, 30 Dec 2026): labeled AI
+// presence, moderation assist (flag/summarize — never auto-ban or
+// auto-delete), and the run-it brief. See backend/destinyAgent.js.
+const { registerDestiny } = require("./destinyAgent");
+const destinyAgent = registerDestiny(app, { requireAuth, requireAdmin, requireDb, User, Post, ChatFlag, mongoose, findUserByUsername, bcrypt });
 
 const { DOLO45_AVATAR_DATA_URI } = require("./dolo45Avatar");
 const DOLO45_AVATAR_URL = DOLO45_AVATAR_DATA_URI;
@@ -552,6 +565,8 @@ function publicUser(u) {
     bio: u.bio || "",
     avatar: dolo45Avatar(u),
     role: u.role,
+    isAiAssistant: Boolean(u.isAiAssistant),
+    isSystemAccount: Boolean(u.isSystemAccount),
     banned: Boolean(u.banned),
     verified: Boolean(u.verified),
     verificationStatus: u.verificationStatus || "none",
@@ -760,12 +775,17 @@ function publicPost(p) {
     } : null,
     kind: p.kind || "post",
     link: p.link || "",
+    // Word-filter hold state. Held posts only ever reach their
+    // author (pending-review badge) or an admin — GET /posts
+    // filters them out for everyone else.
+    status: p.status || "published",
     // Comments, oldest first, newest at the bottom like MySpace.
     comments: (p.comments || []).map((c) => ({
       id: String(c._id),
       userId: c.userId,
       username: c.username,
       text: c.text,
+      status: c.status || "published",
       createdAt: c.createdAt
     })),
     createdAt: p.createdAt
@@ -806,7 +826,8 @@ async function ensureDestinySystemAccount() {
       verified: true,
       verificationStatus: "approved",
       isSystemAccount: true,
-      bio: "Official Tap In welcome desk — Legendary Legacy 👑"
+      isAiAssistant: true,
+      bio: "Destiny 👑 AI assistant for Tap In — Legendary Legacy. I welcome new members and help Wesley run the house. I'm an AI, not a real person."
     });
   } catch (err) {
     // Lost a create race: use the account that won, if it is ours.
@@ -1045,7 +1066,7 @@ app.post("/auth/register", requireDb, async (req, res) => {
     // Welcome tutorial (Wesley, 24 Dec 2026): first message in the
     // new member's inbox, from Destiny, + push-eligible alert.
     // Never breaks signup.
-    try { await sendWelcomeTutorial(user); } catch (err) { /* signup already succeeded */ }
+    try { await sendWelcomeTutorial(user); } catch (err) { console.warn("Welcome DM failed (signup already succeeded):", err.message); }
     // Home-page news: a system Feed post announcing the new member,
     // so the landing page shows every member joining.
     await createNewMemberPost(user);
@@ -1363,7 +1384,7 @@ app.post("/auth/google", async (req, res) => {
       // Welcome tutorial (Wesley, 24 Dec 2026): first message in the
       // new member's inbox, from Destiny, + push-eligible alert.
       // Never breaks signup.
-      try { await sendWelcomeTutorial(user); } catch (err) { /* signup already succeeded */ }
+      try { await sendWelcomeTutorial(user); } catch (err) { console.warn("Welcome DM failed (signup already succeeded):", err.message); }
       // Home-page news: a system Feed post announcing the new member.
       await createNewMemberPost(user);
     }
@@ -1633,7 +1654,7 @@ app.post("/auth/facebook", async (req, res) => {
       // Welcome tutorial (Wesley, 24 Dec 2026): first message in the
       // new member's inbox, from Destiny, + push-eligible alert.
       // Never breaks signup.
-      try { await sendWelcomeTutorial(user); } catch (err) { /* signup already succeeded */ }
+      try { await sendWelcomeTutorial(user); } catch (err) { console.warn("Welcome DM failed (signup already succeeded):", err.message); }
       // Home-page news: a system Feed post announcing the new member.
       await createNewMemberPost(user);
     }
@@ -1724,7 +1745,7 @@ app.get("/users/:id", requireDb, async (req, res) => {
   try {
     const user = await User.findById(req.params.id);
     if (!user) return res.status(404).json({ error: "User not found" });
-    res.json({ id: user._id, username: user.username, bio: user.bio, avatar: dolo45Avatar(user), verified: Boolean(user.verified), profileSong: user.profileSong && user.profileSong.url ? user.profileSong : null, friends: user.friends, servers: user.servers, socialLinks: publicSocialLinks(user) });
+    res.json({ id: user._id, username: user.username, bio: user.bio, avatar: dolo45Avatar(user), verified: Boolean(user.verified), isAiAssistant: Boolean(user.isAiAssistant), isSystemAccount: Boolean(user.isSystemAccount), profileSong: user.profileSong && user.profileSong.url ? user.profileSong : null, friends: user.friends, servers: user.servers, socialLinks: publicSocialLinks(user) });
   } catch (err) {
     res.status(500).json({
       error: err.message
@@ -2208,11 +2229,30 @@ app.get("/posts", requireDb, async (req, res) => {
       filter.username = req.query.username.trim();
     }
     const posts = await Post.find(filter).sort({ createdAt: -1 }).limit(100);
-    const names = [...new Set(posts.map((p) => p.username))];
+    // Moderation (30 Dec 2026): the feed stays public, but a
+    // logged-in viewer's blocks hide those authors, and held
+    // posts/comments show only to their author or an admin.
+    const viewer = await viewerFromRequest(req, { User, jwtSecret });
+    const visible = postsVisibleTo(posts, viewer);
+    const names = [...new Set(visible.map(({ post }) => post.username))];
     const users = await User.find({ username: { $in: names } }).select("username verified avatar");
     const verifiedByName = new Map(users.map((u) => [u.username, Boolean(u.verified)]));
     const avatarByName = new Map(users.map((u) => [u.username, dolo45Avatar(u)]));
-    res.json({ posts: posts.map((p) => ({ ...publicPost(p), verified: verifiedByName.get(p.username) || false, avatar: avatarByName.get(p.username) || "" })) });
+    res.json({
+      posts: visible.map(({ post: p, comments }) => ({
+        ...publicPost(p),
+        comments: comments.map((c) => ({
+          id: String(c._id),
+          userId: c.userId,
+          username: c.username,
+          text: c.text,
+          status: c.status || "published",
+          createdAt: c.createdAt
+        })),
+        verified: verifiedByName.get(p.username) || false,
+        avatar: avatarByName.get(p.username) || ""
+      }))
+    });
   } catch (err) {
     res.status(500).json({
       error: err.message
@@ -2245,13 +2285,29 @@ app.post("/posts", requireDb, requireAuth, async (req, res) => {
       };
     }
     if (!text && !media) return res.status(400).json({ error: "Write something or attach a photo, video or file" });
+    // Word filter (Amazon moderation, 30 Dec 2026): objectionable
+    // text HOLDS the post for admin review — saved, visible only
+    // to the author (pending review) and admins, never published
+    // untouched. See backend/contentFilter.js.
+    const scan = scanContent(text);
     const post = await Post.create({
       userId: req.user._id,
       username: req.user.username,
       text,
-      media: media || undefined
+      media: media || undefined,
+      status: scan.held ? "held" : "published",
+      heldReasons: scan.reasons,
+      heldAt: scan.held ? new Date() : null
     });
-    res.json({ success: true, post: publicPost(post) });
+    res.json({
+      success: true,
+      held: scan.held,
+      message: scan.held
+        ? "Your post is pending review before it appears in the feed."
+        : undefined,
+      post: publicPost(post)
+    });
+    if (scan.held) return; // no friend alerts for an unpublished post
     // Friend-post alert (Wesley, 22 Dec 2026): every friend of the
     // poster gets an in-app notification, which also delivers by
     // push/email per their preferences. Fire-and-forget so posting
@@ -2313,11 +2369,27 @@ app.post("/posts/:id/comments", requireDb, requireAuth, async (req, res) => {
     if (text.length > 300) return res.status(400).json({ error: "Comments are 300 characters or fewer" });
     const post = await Post.findById(req.params.id);
     if (!post) return res.status(404).json({ error: "Post not found" });
-    post.comments.push({ userId: req.user._id, username: req.user.username, text });
+    // Word filter (Amazon moderation, 30 Dec 2026): same hold as
+    // posts — a held comment shows only to its author (pending
+    // review) and admins until approved.
+    const scan = scanContent(text);
+    post.comments.push({
+      userId: req.user._id,
+      username: req.user.username,
+      text,
+      status: scan.held ? "held" : "published",
+      heldReasons: scan.reasons
+    });
     await post.save();
     const saved = post.comments[post.comments.length - 1];
-    res.status(201).json({ comment: { id: String(saved._id), userId: saved.userId, username: saved.username, text: saved.text, createdAt: saved.createdAt } });
-    if (String(post.userId) !== String(req.user._id)) {
+    res.status(201).json({
+      held: scan.held,
+      message: scan.held
+        ? "Your comment is pending review before it appears."
+        : undefined,
+      comment: { id: String(saved._id), userId: saved.userId, username: saved.username, text: saved.text, status: saved.status, createdAt: saved.createdAt }
+    });
+    if (!scan.held && String(post.userId) !== String(req.user._id)) {
       createNotification(post.userId, {
         type: "post_comment",
         title: `${req.user.username} commented on your post`,
@@ -2681,7 +2753,7 @@ app.get("/members", requireDb, requireAuth, async (req, res) => {
       filter.username = { $regex: q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), $options: "i" };
     }
     const users = await User.find(filter)
-      .select("_id username bio avatar role verified lastSeenAt friendRequests socialLinks")
+      .select("_id username bio avatar role verified isAiAssistant isSystemAccount lastSeenAt friendRequests socialLinks")
       .sort({ username: 1 })
       .limit(100);
     const myFriends = req.user.friends || [];
@@ -2695,6 +2767,7 @@ app.get("/members", requireDb, requireAuth, async (req, res) => {
         avatar: dolo45Avatar(u),
         role: u.role,
         verified: Boolean(u.verified),
+        isAiAssistant: Boolean(u.isAiAssistant),
         socialLinks: publicSocialLinks(u),
         online: onlineUserIds.has(String(u._id)),
         lastSeenAt: u.lastSeenAt || null,
@@ -2744,7 +2817,7 @@ app.get(["/online-users", "/presence/online"], requireDb, requireAuth, async (re
     const ids = [...onlineUserIds];
     const users = ids.length
       ? await User.find({ _id: { $in: ids }, banned: { $ne: true } })
-          .select("_id username avatar role verified lastSeenAt")
+          .select("_id username avatar role verified isAiAssistant lastSeenAt")
       : [];
     const myFriends = req.user.friends || [];
     const online = users.map((u) => ({
@@ -2754,6 +2827,7 @@ app.get(["/online-users", "/presence/online"], requireDb, requireAuth, async (re
       avatar: dolo45Avatar(u),
       role: u.role,
       verified: Boolean(u.verified),
+      isAiAssistant: Boolean(u.isAiAssistant),
       online: true,
       isSelf: String(u._id) === String(req.user._id),
       isFriend: myFriends.some((f) => sameUsername(f, u.username)),
@@ -2775,8 +2849,8 @@ app.get("/users", requireDb, requireAuth, async (req, res) => {
     const filter = q
       ? { username: { $regex: q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), $options: "i" } }
       : {};
-    const users = await User.find(filter).select("_id username role verified socialLinks").sort({ username: 1 }).limit(20);
-    res.json({ success: true, users: users.map((u) => ({ id: u._id, username: u.username, role: u.role, verified: Boolean(u.verified), socialLinks: publicSocialLinks(u) })) });
+    const users = await User.find(filter).select("_id username role verified isAiAssistant socialLinks").sort({ username: 1 }).limit(20);
+    res.json({ success: true, users: users.map((u) => ({ id: u._id, username: u.username, role: u.role, verified: Boolean(u.verified), isAiAssistant: Boolean(u.isAiAssistant), socialLinks: publicSocialLinks(u) })) });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -2945,6 +3019,12 @@ app.post("/chat/dm", requireDb, requireAuth, async (req, res) => {
     if (sameUsername(username, req.user.username)) return res.status(400).json({ error: "You can't DM yourself" });
     const other = await findUserByUsername(User, username);
     if (!other) return res.status(404).json({ error: "No member with that username" });
+    // Blocking (Amazon moderation, 30 Dec 2026): no DM thread
+    // opens between a blocker and the member they blocked, either
+    // direction.
+    if (await blockBetween(User, req.user, other._id)) {
+      return res.status(403).json({ error: "You can't message this member" });
+    }
     const ids = [String(req.user._id), String(other._id)].sort();
     const dmKey = ids.join("_");
     let room = await ChatRoom.findOne({ dmKey });
@@ -3019,6 +3099,16 @@ app.post("/chat/rooms/:id/messages", requireDb, requireAuth, async (req, res) =>
     if (!room) return;
     if (!isRoomMember(room, req.user._id)) {
       return res.status(403).json({ error: "You are not a member of this chat" });
+    }
+    // Blocking (Amazon moderation, 30 Dec 2026): an existing DM
+    // thread stops delivering once either side blocks the other.
+    // Group chats are untouched — blocking hides a member's feed
+    // content and DMs, it does not eject anyone from a group.
+    if (room.type === "dm") {
+      const otherId = (room.members || []).find((m) => String(m) !== String(req.user._id));
+      if (otherId && (await blockBetween(User, req.user, otherId))) {
+        return res.status(403).json({ error: "You can't message this member" });
+      }
     }
     const text = typeof req.body?.text === "string" ? req.body.text.trim() : "";
     if (!text) return res.status(400).json({ error: "Write a message first" });

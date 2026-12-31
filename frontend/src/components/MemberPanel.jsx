@@ -115,6 +115,7 @@ export default function MemberPanel({ onNavigate }) {
               {avatarThumb(m.avatar, 28)}
               <span>
                 🟢 {m.username}<VerifiedBadge verified={m.verified} />
+                {m.isAiAssistant ? " 🤖 AI assistant" : ""}
                 {m.role === "admin" ? " 🛡️" : ""}
                 {m.isSelf ? " (you)" : ""}
                 {m.isFriend && !m.isSelf ? " · friend" : ""}

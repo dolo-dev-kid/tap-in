@@ -1,4 +1,4 @@
-# Tap In AI Sync — Amber + Christina
+# Tap In AI Sync — Amber + Christina + Destiny
 
 Private AI sync written into Tap In. No public access, no secret values in repo.
 
@@ -36,10 +36,29 @@ Private agent sync (`SERVICE_TOKEN` Bearer or `x-sync-pin` SYNC_ADMIN_PIN/ADMIN_
 Secret-looking text is refused. Tokens/PINs never reach the browser.
 
 ## Env names (Render only, values by hand)
-`SERVICE_TOKEN` (same value Amber + Christina + Tap In),
+`SERVICE_TOKEN` (same value Amber + Christina + Destiny + Tap In),
 `AMBER_SYNC_URL=https://amber-upzm.onrender.com`, `CHRISTINA_SYNC_URL`,
-`SYNC_ADMIN_PIN` (fallback `ADMIN_PIN`), `AI_AGENT_CHECKOUT_URL`,
-`PAYMENT_WEBHOOK_SECRET`.
+`DESTINY_SYNC_URL` (Destiny agent base URL), `DESTINY_AVATAR_URL`
+(optional), `SYNC_ADMIN_PIN` (fallback `ADMIN_PIN`),
+`AI_AGENT_CHECKOUT_URL`, `PAYMENT_WEBHOOK_SECRET`.
+On the Destiny agent service: `TAPIN_SYNC_URL` (this backend's
+base URL) + the same `SERVICE_TOKEN`.
 
 ## Tests
 `cd backend && node --test tests/aiSync.test.js`
+
+## Destiny attached (30 Dec 2026)
+Destiny helps Wesley run Tap In (`backend/destinyAgent.js`).
+Her system account + welcome DM already existed; this adds the
+labeled AI presence and the run-it layer. She flags and
+summarizes only — never auto-bans, never auto-deletes.
+
+- `GET /api/destiny/profile` — member-visible AI profile
+- `GET /admin/destiny/brief` — Wesley's daily run-it brief
+- `GET /api/ai-sync/destiny/brief` — same, service-gated pull
+- `GET /admin/destiny/moderation-summary` (+ service-gated
+  `/api/ai-sync/destiny/moderation-summary`) — queue counts + top items
+- `POST /api/ai-sync/destiny/flag` `{targetType, postId, commentId, reason}`
+  — flag into the held queue (admin alias `POST /admin/destiny/flag`)
+- `POST /admin/destiny/push-brief` — push brief to
+  `DESTINY_SYNC_URL/api/sync/push`

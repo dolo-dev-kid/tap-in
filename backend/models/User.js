@@ -24,6 +24,16 @@ const UserSchema = new mongoose.Schema({
     type: Boolean,
     default: false
   },
+  // Members this account has blocked (Amazon moderation,
+  // 30 Dec 2026). Blocked members' posts/comments are hidden from
+  // this member's feed and DMs between the pair are refused both
+  // ways. Blocking is member-to-member, never a ban: the blocked
+  // account keeps working for everyone else. Never shown to other
+  // members — only the blocker sees their own list (GET /blocks).
+  blockedUsers: {
+    type: [{ type: mongoose.Schema.Types.ObjectId, ref: "User" }],
+    default: []
+  },
   bio: {
     type: String,
     default: ""
@@ -60,8 +70,11 @@ const UserSchema = new mongoose.Schema({
   referralCode: {
     type: String,
     unique: true,
-    sparse: true,
-    default: null
+    sparse: true
+    // NO default: sparse indexes skip documents where the field is
+    // ABSENT, but an explicit null IS indexed — default:null made
+    // every second signup fail with E11000 duplicate key
+    // { referralCode: null } (Amazon signup rejection, 2026-12-30).
   },
   // Username of the member whose referral code this account signed
   // up with ("" when nobody referred them). Stored as a username,
@@ -221,6 +234,10 @@ const UserSchema = new mongoose.Schema({
   // admin. A real member who already owns the name is never marked
   // as system — the welcome DM then falls back to the owner.
   isSystemAccount: { type: Boolean, default: false },
+  // AI assistant label (Destiny attached to Tap In, 30 Dec 2026):
+  // true only for the Destiny system account, so member surfaces
+  // label her "AI assistant" — never passed off as a real person.
+  isAiAssistant: { type: Boolean, default: false },
   // Welcome tutorial DM (24 Dec 2026): set once, at signup, when the
   // tutorial lands as the first message in the new member's inbox.
   // welcomeTutorialPushSentAt is set when the web-push leg actually

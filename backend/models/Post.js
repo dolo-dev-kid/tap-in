@@ -62,8 +62,32 @@ const PostSchema = new mongoose.Schema({
     userId: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
     username: { type: String, required: true },
     text: { type: String, required: true, maxlength: 300 },
+    // Word-filter hold (Amazon moderation, 30 Dec 2026): a held
+    // comment is invisible to everyone except its author (marked
+    // pending review) and admins, until an admin approves or
+    // removes it from the held queue.
+    status: { type: String, enum: ["published", "held"], default: "published" },
+    heldReasons: { type: [String], default: [] },
     createdAt: { type: Date, default: Date.now }
   }],
+  // Word-filter hold (Amazon moderation, 30 Dec 2026): a held post
+  // is invisible to everyone except its author (marked pending
+  // review) and admins, until an admin approves (publishes) or
+  // removes it from the held queue. Existing posts have no status
+  // field and read as published everywhere it is checked.
+  status: {
+    type: String,
+    enum: ["published", "held"],
+    default: "published"
+  },
+  heldReasons: {
+    type: [String],
+    default: []
+  },
+  heldAt: {
+    type: Date,
+    default: null
+  },
   createdAt: {
     type: Date,
     default: Date.now
