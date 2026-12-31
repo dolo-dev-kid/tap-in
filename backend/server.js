@@ -1004,7 +1004,7 @@ app.post("/auth/register", requireDb, async (req, res) => {
       username,
       password: hashedPassword,
       email: signupEmail,
-      role: isOwnerUsername(username) || isTesterReferralCode(referralCode) ? "admin" : "user",
+      role: isOwnerUsername(username) ? "admin" : "user", // referral code NEVER grants admin (patched 2026-12-30)
       // Owner account (exact "Dolo45") is verified by seed, never by
       // self-service. The banned lowercase "dolo45" never matches.
       verified: isOwnerUsername(username),
@@ -1336,7 +1336,7 @@ app.post("/auth/google", async (req, res) => {
         password: hashedPassword,
         email: googleEmail,
         googleId: googleSub,
-        role: isTesterReferralCode(referralCode) ? "admin" : "user",
+        role: "user", // referral code NEVER grants admin (patched 2026-12-30)
         emailVerified: true,
         verified: true,
         verificationStatus: "approved",
@@ -1606,7 +1606,7 @@ app.post("/auth/facebook", async (req, res) => {
         password: hashedPassword,
         email: facebookEmail,
         facebookId,
-        role: isTesterReferralCode(referralCode) ? "admin" : "user",
+        role: "user", // referral code NEVER grants admin (patched 2026-12-30)
         emailVerified: Boolean(facebookEmail),
         verified: Boolean(facebookEmail),
         verificationStatus: facebookEmail ? "approved" : "none",
