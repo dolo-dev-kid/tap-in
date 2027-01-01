@@ -45,6 +45,11 @@ function normaliseHandle(platform, raw) {
 }
 
 function registerSocialTabs(app, { requireAuth, requireDb, User }) {
+  // Official Instagram accounts tied into Tap In (Wesley, 2026-12-30):
+  // GET /social/official + admin PUT, registered here so server.js
+  // needs no change. See officialSocials.js for the confirmed list.
+  require("./officialSocials").registerOfficialSocials(app, { requireAuth, requireDb });
+
   app.get("/social/me", requireDb, requireAuth, async (req, res) => {
     try {
       const links = req.user.socialLinks || {};

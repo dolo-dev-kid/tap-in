@@ -299,6 +299,9 @@ registerModeration(app, { requireAuth, requireAdmin, requireDb, User, Post, Uplo
 // auto-delete), and the run-it brief. See backend/destinyAgent.js.
 const { registerDestiny } = require("./destinyAgent");
 const destinyAgent = registerDestiny(app, { requireAuth, requireAdmin, requireDb, User, Post, ChatFlag, mongoose, findUserByUsername, bcrypt });
+// Nagnima Stage 1: per-member street theme ("change the world you see").
+const { registerNagnima } = require("./nagnima");
+registerNagnima(app, { requireAuth, requireDb });
 
 const { DOLO45_AVATAR_DATA_URI } = require("./dolo45Avatar");
 const DOLO45_AVATAR_URL = DOLO45_AVATAR_DATA_URI;
@@ -1004,7 +1007,7 @@ app.post("/auth/register", requireDb, async (req, res) => {
       username,
       password: hashedPassword,
       email: signupEmail,
-      role: isOwnerUsername(username) ? "admin" : "user", // referral code NEVER grants admin (patched 2026-12-30)
+      role: isOwnerUsername(username) ? "admin" : "user",
       // Owner account (exact "Dolo45") is verified by seed, never by
       // self-service. The banned lowercase "dolo45" never matches.
       verified: isOwnerUsername(username),
@@ -1336,7 +1339,7 @@ app.post("/auth/google", async (req, res) => {
         password: hashedPassword,
         email: googleEmail,
         googleId: googleSub,
-        role: "user", // referral code NEVER grants admin (patched 2026-12-30)
+        role: "user",
         emailVerified: true,
         verified: true,
         verificationStatus: "approved",
@@ -1606,7 +1609,7 @@ app.post("/auth/facebook", async (req, res) => {
         password: hashedPassword,
         email: facebookEmail,
         facebookId,
-        role: "user", // referral code NEVER grants admin (patched 2026-12-30)
+        role: "user",
         emailVerified: Boolean(facebookEmail),
         verified: Boolean(facebookEmail),
         verificationStatus: facebookEmail ? "approved" : "none",

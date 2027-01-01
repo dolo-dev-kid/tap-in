@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import axiosInstance from "../api/axios";
 import MerchStore from "./MerchStore";
+import OfficialInstagram from "./OfficialInstagram";
 import WelcomeFeed from "./WelcomeFeed";
 import Feed from "./Feed";
 import NewMembers from "./NewMembers";
@@ -75,6 +76,11 @@ export default function Landing({ authUser = null, onNavigate = null }) {
       )}
 
       <MerchStore />
+
+      {/* Official Instagram tied into Tap In (Wesley, 2026-12-30):
+          follow cards link out to IG; compact = no share box here,
+          the full share-to-IG box lives on the 📸 IG page. */}
+      <OfficialInstagram compact />
 
       <WelcomeFeed />
 
