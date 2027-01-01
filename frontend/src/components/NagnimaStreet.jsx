@@ -7,7 +7,8 @@ import {
   themeById,
   isValidTheme,
   streetPresence,
-  familyAccount
+  familyAccount,
+  HOUSE_PRICE
 } from "../data/nagnimaStreet";
 
 // NagnimaStreet — Stage 1 of Wesley's world inside Tap In.
@@ -60,6 +61,9 @@ export default function NagnimaStreet({ authUser, onNavigate }) {
   const [blockedIds, setBlockedIds] = useState([]);
   const [presenceState, setPresenceState] = useState("loading");
   const [viewingProfileId, setViewingProfileId] = useState(null);
+  const [unlocked, setUnlocked] = useState([]);
+  const [isOwner, setIsOwner] = useState(false);
+  const [payStep, setPayStep] = useState(null);
   const theme = themeById(themeId);
   const loggedIn = Boolean(authUser?.username);
 
@@ -71,6 +75,12 @@ export default function NagnimaStreet({ authUser, onNavigate }) {
         if (isValidTheme(res.data?.theme)) setThemeId(res.data.theme);
       })
       .catch(() => { /* localStorage theme stands */ });
+    axiosInstance.get("/nagnima/unlocks", { headers })
+      .then((res) => {
+        setUnlocked(Array.isArray(res.data?.unlocked) ? res.data.unlocked : []);
+        setIsOwner(Boolean(res.data?.owner));
+      })
+      .catch(() => { /* doors show locked; street still walks */ });
     Promise.all([
       axiosInstance.get("/members", { headers }),
       axiosInstance.get("/blocks", { headers }).catch(() => ({ data: { blocked: [] } }))
@@ -94,6 +104,18 @@ export default function NagnimaStreet({ authUser, onNavigate }) {
     }
   };
 
+  const isOpen = (house) => isOwner || unlocked.includes(house.id);
+  const startUnlock = (house) => {
+    const headers = authHeaders();
+    if (!headers) { setPayStep({ house, error: "Log in first, then open your crib." }); return; }
+    axiosInstance.post(`/nagnima/houses/${house.id}/unlock`, {}, { headers })
+      .then((res) => {
+        if (res.data?.unlocked) setUnlocked((u) => [...new Set([...u, house.id])]);
+        setPayStep(null);
+      })
+      .catch((err) => setPayStep({ house, ...(err.response?.data || { error: "Couldn't start checkout — try again." }) }));
+  };
+
   const presence = streetPresence(members, blockedIds, authUser?.id);
   const onlineCount = presence.filter((m) => m.online).length;
 
@@ -101,7 +123,7 @@ export default function NagnimaStreet({ authUser, onNavigate }) {
     if (house.kind === "page") return onNavigate && onNavigate(house.page);
     if (house.kind === "family") {
       const account = familyAccount(members, house.member);
-      if (account && !house.movingIn) return setViewingProfileId(account.id);
+      if (account) return setViewingProfileId(account.id);
       if (house.url) return window.open(house.url, "_blank", "noopener");
       return null;
     }
@@ -157,13 +179,11 @@ export default function NagnimaStreet({ authUser, onNavigate }) {
                 textAlign: "center", padding: 0
               }}
             >
-              <HouseSvg house={house} theme={theme} lit={house.kind !== "coming"} />
+              <HouseSvg house={house} theme={theme} lit={isOpen(house)} />
               <div style={{ fontWeight: 700, fontSize: 13, marginTop: 2 }}>{house.name}</div>
               <div style={{ fontSize: 10, letterSpacing: 1, color: theme.accent }}>{house.sign}</div>
-              {(house.kind === "coming" || house.movingIn) && (
-                <div style={{ fontSize: 10, opacity: 0.75 }}>
-                  {house.kind === "coming" ? "opening soon" : "moving in"}
-                </div>
+              {!isOpen(house) && (
+                <div style={{ fontSize: 10, opacity: 0.85 }}>🔒 ${HOUSE_PRICE} to open this crib</div>
               )}
             </button>
           ))}
@@ -246,15 +266,54 @@ export default function NagnimaStreet({ authUser, onNavigate }) {
             </button>
           </div>
           <p style={{ margin: "8px 0 12px", lineHeight: 1.5 }}>{openHouse.blurb}</p>
-          {openHouse.kind === "coming" && (
-            <div style={{ opacity: 0.85 }}>🚧 Not open yet — no fake door. Wesley opens this house when it's ready.</div>
-          )}
-          {openHouse.movingIn && (
-            <div style={{ opacity: 0.85, marginBottom: 10 }}>
-              📦 Moving in — {openHouse.member}'s own room here is being built.
+          {!isOpen(openHouse) && (
+            <div style={{ marginBottom: 12 }}>
+              <div style={{ marginBottom: 8 }}>🔒 <strong>${HOUSE_PRICE} to open this crib.</strong> Tap In itself is free — post, call your friends, add people. The houses on this street are ${HOUSE_PRICE} a door.</div>
+              <button onClick={() => startUnlock(openHouse)} style={{
+                background: theme.accent, color: "#111", border: "none",
+                borderRadius: 999, padding: "9px 20px", fontWeight: 800, cursor: "pointer"
+              }}>Unlock for ${HOUSE_PRICE} →</button>
+              {payStep && payStep.house.id === openHouse.id && (
+                <div style={{ marginTop: 10, opacity: 0.95 }}>
+                  <div>{payStep.error}</div>
+                  {payStep.payLink && (
+                    <div style={{ marginTop: 6 }}>
+                      <a href={payStep.payLink} target="_blank" rel="noopener noreferrer" style={{ color: theme.accent, fontWeight: 800 }}>
+                        Pay ${HOUSE_PRICE} on Venmo →
+                      </a>
+                      <div style={{ fontSize: 13, opacity: 0.85, marginTop: 4 }}>{payStep.next} Put your Tap In username + "{openHouse.name}" in the note.</div>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           )}
-          {openHouse.cta && (openHouse.url || openHouse.kind === "page" ||
+          {isOpen(openHouse) && openHouse.kind === "family" && (
+            <div style={{ opacity: 0.9, marginBottom: 10 }}>
+              🤖 {openHouse.member} is an AI member of the Legendary Legacy family.
+              {openHouse.role ? ` ${openHouse.role}` : ""}
+            </div>
+          )}
+          {isOpen(openHouse) && openHouse.kind === "memorial" && (
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 12, marginBottom: 6 }}>
+              {(openHouse.memorial || []).map((m) => (
+                <div key={m.name} style={{
+                  border: `1px solid ${theme.accent}`, borderRadius: 12,
+                  padding: "14px 18px", textAlign: "center", minWidth: 160, flex: "1 1 160px"
+                }}>
+                  <div style={{ fontSize: 26 }}>👑</div>
+                  <div style={{ fontWeight: 800, letterSpacing: 1 }}>{m.line}</div>
+                  <div style={{ opacity: 0.85, fontSize: 13, marginTop: 4 }}>{m.note}</div>
+                </div>
+              ))}
+            </div>
+          )}
+          {isOpen(openHouse) && openHouse.kind === "kids" && (
+            <div style={{ opacity: 0.9, marginBottom: 10 }}>
+              🐱 Legendary Kitty Heroes — heroes for the little ones, by LEGENDARY LEGACY.
+            </div>
+          )}
+          {isOpen(openHouse) && openHouse.cta && (openHouse.url || openHouse.kind === "page" ||
             (openHouse.kind === "family" && familyAccount(members, openHouse.member))) && (
             <button
               onClick={() => houseAction(openHouse)}

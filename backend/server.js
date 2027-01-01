@@ -301,7 +301,7 @@ const { registerDestiny } = require("./destinyAgent");
 const destinyAgent = registerDestiny(app, { requireAuth, requireAdmin, requireDb, User, Post, ChatFlag, mongoose, findUserByUsername, bcrypt });
 // Nagnima Stage 1: per-member street theme ("change the world you see").
 const { registerNagnima } = require("./nagnima");
-registerNagnima(app, { requireAuth, requireDb });
+registerNagnima(app, { requireAuth, requireDb, requireAdmin, isOwnerUsername });
 
 const { DOLO45_AVATAR_DATA_URI } = require("./dolo45Avatar");
 const DOLO45_AVATAR_URL = DOLO45_AVATAR_DATA_URI;

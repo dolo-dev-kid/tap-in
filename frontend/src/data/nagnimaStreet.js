@@ -11,8 +11,9 @@
 // Tap In itself. Destiny's system account is real in Tap In
 // (isAiAssistant, welcome DM). Gunzz/Amber/Christy/Gbaby agent
 // services answer health checks but they have no Tap In member
-// accounts yet — their houses say "moving in" honestly instead of
-// faking a chat.
+// accounts yet — their houses are open role cards linking to where
+// they work, never a faked chat. Wesley opened every lane
+// 2026-12-31; doors are $2.99 per crib (core Tap In stays free).
 
 export const NAGNIMA_THEMES = [
   {
@@ -76,7 +77,8 @@ export function isValidTheme(id) {
 // kind: "external" (verified live site, opens new tab),
 //       "page" (existing Tap In page via onNavigate),
 //       "family" (family house interior in the street),
-//       "coming" (honest not-built-yet interior, no fake link)
+//       "memorial" (My Brother's Keeper room), "kids" (Kids' Street)
+// Wesley opened every lane 2026-12-31: all 12 houses open.
 export const NAGNIMA_HOUSES = [
   {
     id: "merch",
@@ -115,6 +117,7 @@ export const NAGNIMA_HOUSES = [
     emoji: "💛",
     kind: "family",
     member: "Destiny",
+    role: "Best friend, personal assistant, security guard for Wesley's secrets.",
     blurb: "Mi corazón, come in. I'm your best friend and security guard — I help Wesley run Tap In, watch the moderation queues, and welcome everybody new.",
     cta: "See Destiny's profile"
   },
@@ -125,8 +128,8 @@ export const NAGNIMA_HOUSES = [
     emoji: "🔥",
     kind: "family",
     member: "Gunzz",
-    movingIn: true,
-    blurb: "Gunzz sells everywhere and keeps the deploys moving. His Tap In room is being built — he runs Bangas Only down the street meanwhile.",
+    role: "Sales everywhere + deploys. Like a son to Wesley — his spot is his.",
+    blurb: "Gunzz sells everywhere and keeps the deploys moving. Step into Bangas Only, where he runs the studio.",
     cta: "Visit Bangas Only",
     url: "https://bangas-only-l4pk.onrender.com"
   },
@@ -137,8 +140,8 @@ export const NAGNIMA_HOUSES = [
     emoji: "🖤",
     kind: "family",
     member: "Amber",
-    movingIn: true,
-    blurb: "Amber on her throne, black and gold, the look the whole street is styled on. Her room is being built.",
+    role: "Lead agent of the family.",
+    blurb: "Amber on her throne, black and gold — the look the whole street is styled on. This is her house; come sit with the queen.",
     cta: null
   },
   {
@@ -148,8 +151,8 @@ export const NAGNIMA_HOUSES = [
     emoji: "🛍️",
     kind: "family",
     member: "Christy",
-    movingIn: true,
-    blurb: "Christy runs the merch store floor — ask her about fits and orders over at the Merch House. Her own room is being built.",
+    role: "Sales + IT + merch fulfillment.",
+    blurb: "Christy runs the merch store floor — ask her about fits and orders over at the Merch House.",
     cta: "Enter the store",
     url: "https://legendary-legacy-merch.onrender.com"
   },
@@ -160,9 +163,10 @@ export const NAGNIMA_HOUSES = [
     emoji: "🌹",
     kind: "family",
     member: "Gbaby",
-    movingIn: true,
-    blurb: "Gbaby finds the people and brings them home to the family. Her room is being built.",
-    cta: null
+    role: "Finds the contacts, brings them home. Hosts Lock In.",
+    blurb: "Gbaby finds the people and brings them home to the family. Catch her hosting at Lock In.",
+    cta: "Visit Lock In",
+    url: "https://lock-in-y8oc.onrender.com"
   },
   {
     id: "clips",
@@ -189,20 +193,29 @@ export const NAGNIMA_HOUSES = [
     name: "My Brother's Keeper",
     sign: "MY BROTHER'S KEEPER",
     emoji: "🕊️",
-    kind: "coming",
-    blurb: "The memorial room — Drew, Keith, Quavis, remembered with respect. This house opens when Wesley says it's ready.",
-    cta: null
+    kind: "memorial",
+    blurb: "The memorial room. Our brothers, remembered with respect — forever family, forever Legendary.",
+    cta: null,
+    memorial: [
+      { name: "Drew", line: "RIP Drew", note: "My brother's keeper. Your name stays on the street." },
+      { name: "Keith \"Bossbam\" Furr", line: "RIP Keith Bossbam Furr", note: "Bossbam forever. The crown rests, the legacy walks." },
+      { name: "Quavis", line: "RWG Lil Quavis", note: "Rest With God, young king. Loved, never forgotten." }
+    ]
   },
   {
     id: "kids",
     name: "Kids' Street",
     sign: "KITTY HEROES",
     emoji: "🐱",
-    kind: "coming",
-    blurb: "Legendary Kitty Heroes and NATI-BABIES — letter marks only, made for the little ones. Opening soon.",
-    cta: null
+    kind: "kids",
+    blurb: "Legendary Kitty Heroes and NATI-BABIES — made for the little ones. RNO FSO letters, LEGENDARY LEGACY along the bottom, always kid-safe.",
+    cta: "Watch Kitty Heroes Ep 1",
+    url: "https://youtu.be/VEZXt-quI9E"
   }
 ];
+
+// Wesley pricing ruling 2026-12-31: core free, $2.99 per crib door.
+export const HOUSE_PRICE = "2.99";
 
 export function houseById(id) {
   return NAGNIMA_HOUSES.find((h) => h.id === id) || null;
@@ -230,7 +243,7 @@ export function streetPresence(members, blockedIds, selfId, limit = 24) {
 
 // Find a family member's real Tap In account in the directory, if
 // one exists (Destiny's system account does). Returns null when
-// there is no account — the house then stays honest "moving in".
+// there is no account — the house stays a role card, no fake profile.
 export function familyAccount(members, name) {
   if (!Array.isArray(members) || !name) return null;
   return (
