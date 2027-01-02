@@ -20,7 +20,12 @@ export const SOCIAL_TAB_PLATFORMS = [
   { key: "youtube", label: "YouTube", icon: "▶️" },
   { key: "soundcloud", label: "SoundCloud", icon: "☁️" },
   { key: "bandlab", label: "BandLab", icon: "🎧" },
-  { key: "discord", label: "Discord", icon: "💬" }
+  { key: "discord", label: "Discord", icon: "💬" },
+  // Social sync extension — synced when the member pastes their own.
+  { key: "twitch", label: "Twitch", icon: "🟣" },
+  { key: "kick", label: "Kick", icon: "🟢" },
+  { key: "streamlabs", label: "Streamlabs", icon: "🎛️" },
+  { key: "restream", label: "Restream", icon: "📡" }
 ];
 
 const SHARE_TEXT = "Join me on Tap In — Dolo45's members-only app";

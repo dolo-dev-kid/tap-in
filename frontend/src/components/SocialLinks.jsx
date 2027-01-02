@@ -20,7 +20,14 @@ export const SOCIAL_PLATFORMS = [
   // a handle is shown as text; a server invite link (discord.gg/…)
   // opens the server. Wesley pastes his own handle / invite link —
   // nothing is seeded or invented.
-  { key: "discord", label: "Discord", icon: "💬", placeholder: "Discord username or discord.gg/invite link", handleUrl: () => "" }
+  { key: "discord", label: "Discord", icon: "💬", placeholder: "Discord username or discord.gg/invite link", handleUrl: () => "" },
+  // Social sync extension — blank until the member pastes their own.
+  { key: "twitch", label: "Twitch", icon: "🟣", placeholder: "twitch.tv/yourname or yourname", handleUrl: (h) => `https://twitch.tv/${h}` },
+  { key: "kick", label: "Kick", icon: "🟢", placeholder: "kick.com/yourname or yourname", handleUrl: (h) => `https://kick.com/${h}` },
+  { key: "streamlabs", label: "Streamlabs", icon: "🎛️", placeholder: "streamlabs.com/yourname or yourname", handleUrl: (h) => `https://streamlabs.com/${h}` },
+  // Restream has no public profile URL — a pasted link shows as-is,
+  // a bare handle shows as text (never a guessed URL).
+  { key: "restream", label: "Restream", icon: "📡", placeholder: "Restream link (restream.io/…)", handleUrl: () => "" }
 ];
 
 export function socialLinkUrl(platform, value) {
@@ -29,7 +36,7 @@ export function socialLinkUrl(platform, value) {
   if (/^https?:\/\//i.test(raw)) return raw;
   // Discord usernames have no public profile URL — a handle is shown
   // as text, never linked to a guessed URL.
-  if (platform === "discord") return "";
+  if (platform === "discord" || platform === "restream") return "";
   const handle = raw.replace(/^@/, "");
   const p = SOCIAL_PLATFORMS.find((x) => x.key === platform);
   return p ? p.handleUrl(handle) : "";

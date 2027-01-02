@@ -117,6 +117,14 @@ const UserSchema = new mongoose.Schema({
     // Discord username or server invite link, pasted by the member
     // themself (16 Nov 2026). Never seeded, never invented.
     discord: { type: String, default: "" },
+    // Social sync extension — member's own Twitch / Kick /
+    // Streamlabs / Restream handle or link, pasted by the member
+    // themself. Blank by default, never seeded, never invented.
+    // (Restream has no public profile URL; a link is shown as-is.)
+    twitch: { type: String, default: "" },
+    kick: { type: String, default: "" },
+    streamlabs: { type: String, default: "" },
+    restream: { type: String, default: "" },
     snapchat: { type: String, default: "" },
     x: { type: String, default: "" }
   },

@@ -150,7 +150,7 @@ export default function Profile({ onNavigate }) {
   const [loading, setLoading] = useState(Boolean(userId));
   // My other platforms — the member's own links, pasted by them.
   // Empty by default, never auto-filled.
-  const emptyLinks = () => ({ instagram: "", facebook: "", snapchat: "", x: "", tiktok: "", youtube: "", soundcloud: "", bandlab: "", discord: "" });
+  const emptyLinks = () => ({ instagram: "", facebook: "", snapchat: "", x: "", tiktok: "", youtube: "", soundcloud: "", bandlab: "", discord: "", twitch: "", kick: "", streamlabs: "", restream: "" });
   const [socialLinks, setSocialLinks] = useState(emptyLinks());
   const [socialInput, setSocialInput] = useState(emptyLinks());
   const [referralCode, setReferralCode] = useState("");
@@ -422,7 +422,7 @@ export default function Profile({ onNavigate }) {
               </p>
             )}
             <label style={{ display: "block", color: "#aaa", fontSize: 13, marginBottom: 6 }}>
-              🌐 My other platforms — paste your own links or handles (Instagram, Facebook, Snapchat, X, TikTok, YouTube, SoundCloud, BandLab, Discord). Nothing is auto-filled.
+              🌐 My other platforms — paste your own links or handles (Instagram, Facebook, Snapchat, X, TikTok, YouTube, SoundCloud, BandLab, Discord, Twitch, Kick, Streamlabs, Restream). Nothing is auto-filled.
             </label>
             {SOCIAL_PLATFORMS.map((p) => (
               <input

@@ -50,6 +50,7 @@ import ShareModal from "./components/ShareModal";
 import Dolo45News from "./components/Dolo45News";
 import OfficialInstagram from "./components/OfficialInstagram";
 import NagnimaStreet from "./components/NagnimaStreet";
+import OfficialSocialSync from "./components/OfficialSocialSync";
 import Tutorial, { TutorialModal } from "./components/Tutorial";
 
 // Pages where the LIVE NOW / ONLINE NOW right column belongs.
@@ -64,7 +65,7 @@ const PAGE_TITLES = {
   friends: "Friends",
   notifications: "Alerts",
   news: "Dolo45 News",
-  instagram: "📸 Instagram — Legendary Legacy",
+  instagram: "📸 Social Sync — Legendary Legacy",
   nagnima: "👑 Nagnima — Your World",
   servers: "Servers",
   dashboard: "Stream Dashboard",
@@ -301,7 +302,7 @@ export default function App() {
         <nav className="tapin-topnav" aria-label="Main">
           {topNavBtn("feed", "Browse")}
           {topNavBtn("news", "📰 News")}
-          {topNavBtn("instagram", "📸 IG")}
+          {topNavBtn("instagram", "📸 Socials")}
           {topNavBtn("nagnima", "👑 Nagnima")}
           {topNavBtn("dashboard", "🔴 Live")}
           {topNavBtn("chat", "Chat")}
@@ -415,6 +416,7 @@ export default function App() {
           {page === "instagram" && (
             <div style={{ padding: "0 40px 40px" }}>
               <OfficialInstagram />
+              <OfficialSocialSync />
             </div>
           )}
           {page === "nagnima" && <NagnimaStreet authUser={authUser} onNavigate={navigate} />}

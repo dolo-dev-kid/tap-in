@@ -17,7 +17,10 @@
 
 const PLATFORMS = [
   "instagram", "facebook", "snapchat", "x", "tiktok",
-  "youtube", "soundcloud", "bandlab", "discord"
+  "youtube", "soundcloud", "bandlab", "discord",
+  // Social sync extension: Twitch / Kick / Streamlabs / Restream
+  // member link fields (blank until the member pastes their own).
+  "twitch", "kick", "streamlabs", "restream"
 ];
 
 // Normalise a pasted handle/link the same forgiving way the frontend
@@ -34,7 +37,11 @@ function normaliseHandle(platform, raw) {
     tiktok: "tiktok.com/@",
     youtube: "youtube.com/@",
     soundcloud: "soundcloud.com/",
-    bandlab: "bandlab.com/"
+    bandlab: "bandlab.com/",
+    twitch: "twitch.tv/",
+    kick: "kick.com/",
+    streamlabs: "streamlabs.com/"
+    // discord / restream: no profile-URL handle to normalise.
   };
   if (platform === "snapchat" && v.startsWith("snapchat.com/")) {
     v = v.slice("snapchat.com/".length).replace(/^add\//, "");
@@ -44,11 +51,16 @@ function normaliseHandle(platform, raw) {
   return v.replace(/^@/, "").replace(/\/$/, "");
 }
 
-function registerSocialTabs(app, { requireAuth, requireDb, User }) {
+function registerSocialTabs(app, { requireAuth, requireDb, User, encryptStreamKey }) {
   // Official Instagram accounts tied into Tap In (Wesley, 2026-12-30):
   // GET /social/official + admin PUT, registered here so server.js
   // needs no change. See officialSocials.js for the confirmed list.
   require("./officialSocials").registerOfficialSocials(app, { requireAuth, requireDb });
+  // Dolo45 official social sync (Discord/Twitch/Kick/Streamlabs/
+  // Facebook/YouTube/Instagram/Restream) + masked stream-key admin
+  // fields. Only IG @devkiddolo is confirmed; the rest ship blank
+  // for Wesley to fill himself. See socialSync.js.
+  require("./socialSync").registerSocialSync(app, { requireAuth, requireDb, encryptStreamKey });
 
   app.get("/social/me", requireDb, requireAuth, async (req, res) => {
     try {

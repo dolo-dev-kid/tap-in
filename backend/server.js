@@ -287,7 +287,7 @@ registerAnalytics(app, { requireAuth, requireAdmin, requireDb, mongoose });
 // Social Tabs: GET /social/me + find-friends-by-social-handle
 // (see backend/socialTabs.js). Sending a request reuses POST /friends/request.
 const { registerSocialTabs } = require("./socialTabs");
-registerSocialTabs(app, { requireAuth, requireDb, User });
+registerSocialTabs(app, { requireAuth, requireDb, User, encryptStreamKey });
 
 // Content moderation (Amazon Appstore, 30 Dec 2026): member
 // reports + admin queue, user blocking, held-content queue for
@@ -317,7 +317,7 @@ function dolo45Avatar(u) {
 // or a full http(s) URL. Anything else (javascript:, data:, spaces,
 // over 200 chars) is rejected, never stored. Only the six keys are
 // ever kept — anything else in the body is dropped.
-const SOCIAL_PLATFORMS = ["instagram", "facebook", "snapchat", "x", "tiktok", "youtube", "soundcloud", "bandlab", "discord"];
+const SOCIAL_PLATFORMS = ["instagram", "facebook", "snapchat", "x", "tiktok", "youtube", "soundcloud", "bandlab", "discord", "twitch", "kick", "streamlabs", "restream"];
 function cleanSocialLinks(input) {
   const out = {};
   for (const key of SOCIAL_PLATFORMS) out[key] = "";
@@ -2148,7 +2148,11 @@ const STREAM_PLATFORMS = {
   // to every platform Wesley connected there (YouTube, Facebook,
   // Twitch, TikTok, Instagram). This is the honest one-key path for
   // auto-broadcast — Tap In itself cannot push RTMP (WebRTC only).
-  restream: "rtmp://live.restream.io/live"
+  restream: "rtmp://live.restream.io/live",
+  // Kick / Streamlabs: ingest details are account-specific — left
+  // blank for Wesley to paste from that dashboard, never guessed.
+  kick: "",
+  streamlabs: ""
 };
 function publicDestination(d) {
   return { platform: d.platform, rtmpUrl: d.rtmpUrl || "", enabled: Boolean(d.enabled), hasKey: Boolean(d.keyEnc), keyLast4: d.keyLast4 || "", updatedAt: d.updatedAt || null };
@@ -2184,7 +2188,7 @@ app.post("/stream/destinations", requireDb, requireAuth, async (req, res) => {
     const streamKey = typeof req.body?.streamKey === "string" ? req.body.streamKey.trim() : "";
     const enabled = req.body?.enabled === true;
     if (!Object.keys(STREAM_PLATFORMS).includes(platform)) {
-      return res.status(400).json({ error: "Platform must be youtube, facebook, twitch, tiktok, instagram or restream" });
+      return res.status(400).json({ error: "Platform must be youtube, facebook, twitch, tiktok, instagram, restream, kick or streamlabs" });
     }
     if (rtmpUrl && !/^rtmps?:\/\/[^\s]+$/.test(rtmpUrl)) {
       return res.status(400).json({ error: "Stream URL must start with rtmp:// or rtmps://" });
